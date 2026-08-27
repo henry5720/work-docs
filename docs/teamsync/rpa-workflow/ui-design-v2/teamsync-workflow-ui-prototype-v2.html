@@ -1,0 +1,2382 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TeamSync 工作流管理 Hi-Fi Prototype v2</title>
+  <style>
+    :root {
+      --page: #f7f8fa;
+      --sunken: #ffffff;
+      --rail: #eef1f5;
+      --raised: #f1f3f5;
+      --brand: #43bf8e;
+      --brand-strong: #2fa376;
+      --brand-subtle: #e9f8f1;
+      --text-primary: #141718;
+      --text-secondary: #363c41;
+      --text-tertiary: #6d7782;
+      --text-placeholder: #b5bec7;
+      --border: #e5e7eb;
+      --border-strong: #d1d5db;
+      --danger: #ef4444;
+      --warning: #f59e0b;
+      --blue: #3b7cc4;
+      --teal: #14a3a1;
+      --orange: #f59e0b;
+      --purple: #8b5cf6;
+      --shadow: 0 8px 24px rgba(20, 23, 24, 0.08);
+      --font-h1: 24px;
+      --line-h1: 30px;
+      --font-h2: 18px;
+      --line-h2: 24px;
+      --font-h4: 16px;
+      --line-h4: 20px;
+      --font-body1: 14px;
+      --line-body1: 24px;
+      --font-body2: 12px;
+      --line-body2: 18px;
+      --font-button: 14px;
+      --line-button: 16px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #dfe3e8;
+      font-family: Inter, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", Arial, sans-serif;
+      color: var(--text-primary);
+      overflow: hidden;
+    }
+
+    button, input, select, textarea { font: inherit; }
+    button { cursor: pointer; }
+    svg {
+      width: 20px;
+      height: 20px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      flex: 0 0 auto;
+    }
+
+    .prototype {
+      min-height: 100vh;
+      display: grid;
+      grid-template-columns: 64px minmax(0, 1fr);
+      background: var(--page);
+      border: 1px solid var(--border-strong);
+    }
+
+    .rail {
+      background: var(--rail);
+      border-right: 1px solid var(--border);
+      padding: 18px 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .logo {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      background: #fff;
+      border: 1px solid var(--border);
+      color: var(--brand-strong);
+      font-weight: 600;
+      font-size: var(--font-button);
+      line-height: var(--line-button);
+    }
+
+    .nav-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 20px;
+      border: 1px solid transparent;
+      color: var(--text-tertiary);
+      display: grid;
+      place-items: center;
+      background: transparent;
+    }
+
+    .nav-icon.active {
+      background: #d9f4e8;
+      color: var(--brand-strong);
+      border-color: #c5ecd9;
+    }
+
+    .app {
+      display: grid;
+      grid-template-rows: 48px minmax(0, 1fr);
+      min-width: 0;
+      min-height: 100vh;
+    }
+
+    .topbar {
+      height: 48px;
+      background: var(--sunken);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+    }
+
+    .top-nav {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      height: 48px;
+    }
+
+    .top-tab {
+      height: 48px;
+      padding: 0 18px;
+      border: 0;
+      border-bottom: 2px solid transparent;
+      background: transparent;
+      color: var(--text-tertiary);
+      font-size: var(--font-body1);
+      line-height: var(--line-body1);
+      font-weight: 600;
+    }
+
+    .top-tab.active {
+      color: var(--text-primary);
+      border-bottom-color: var(--brand);
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .avatar {
+      width: 32px;
+      height: 32px;
+      border-radius: 16px;
+      display: grid;
+      place-items: center;
+      background: var(--brand-subtle);
+      color: var(--brand-strong);
+      font-weight: 600;
+    }
+
+    .button {
+      height: 32px;
+      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      background: #fff;
+      color: var(--text-secondary);
+      padding: 0 12px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-size: var(--font-button);
+      line-height: var(--line-button);
+      font-weight: 500;
+      white-space: nowrap;
+    }
+
+    .button.brand {
+      background: var(--brand);
+      color: #fff;
+      border-color: var(--brand);
+      box-shadow: none;
+    }
+
+    .button.brand:hover {
+      background: var(--brand-strong);
+      border-color: var(--brand-strong);
+    }
+
+    .button.outline-brand {
+      color: var(--brand-strong);
+      border-color: var(--brand);
+      background: #fff;
+    }
+
+    .button.ghost {
+      border-color: transparent;
+      background: transparent;
+    }
+
+    .icon-button {
+      width: 32px;
+      height: 32px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: #fff;
+      color: var(--text-tertiary);
+      display: grid;
+      place-items: center;
+      padding: 0;
+    }
+
+    .icon-button.active {
+      color: var(--brand-strong);
+      background: var(--brand-subtle);
+      border-color: #c5ecd9;
+    }
+
+    .icon-button.borderless {
+      border-color: transparent;
+      background: transparent;
+    }
+
+    .screen { display: none; min-height: 0; }
+    .screen.active { display: block; }
+
+    .management {
+      height: calc(100vh - 48px);
+      overflow: auto;
+      padding: 16px 24px 28px;
+    }
+
+    .page-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+
+    h1, h2, h3, p { margin: 0; }
+    h1 {
+      font-size: 18px;
+      line-height: 24px;
+      font-weight: 600;
+    }
+
+    h2 {
+      font-size: var(--font-h2);
+      line-height: var(--line-h2);
+      font-weight: 600;
+    }
+
+    h3 {
+      font-size: var(--font-h4);
+      line-height: var(--line-h4);
+      font-weight: 600;
+    }
+
+    .muted {
+      color: var(--text-tertiary);
+      font-size: var(--font-body2);
+      line-height: var(--line-body2);
+    }
+
+    .subtabs {
+      height: 48px;
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 16px;
+      overflow-x: auto;
+    }
+
+    .subtab {
+      height: 36px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--text-tertiary);
+      padding: 0 10px;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: var(--font-body2);
+      line-height: var(--line-body2);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .subtab.active {
+      color: var(--brand-strong);
+      background: var(--brand-subtle);
+    }
+
+    .toolbar-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .toolbar-row .field {
+      flex: 0 0 210px;
+    }
+
+    .toolbar-row input.field {
+      flex-basis: 220px;
+    }
+
+    .field {
+      height: 36px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: #fff;
+      color: var(--text-secondary);
+      padding: 0 10px;
+      min-width: 180px;
+      width: 100%;
+      outline: none;
+      font-size: var(--font-body2);
+      line-height: var(--line-body2);
+      transition: border-color .15s ease, box-shadow .15s ease, background-color .15s ease;
+    }
+
+    .field::placeholder {
+      color: var(--text-placeholder);
+    }
+
+    .field:hover {
+      border-color: var(--border-strong);
+    }
+
+    .field:focus {
+      border-color: var(--brand);
+      box-shadow: 0 0 0 2px rgba(67, 191, 142, .12);
+      background: #fff;
+    }
+
+    .field.error {
+      border-color: #ff8f8f;
+      box-shadow: 0 0 0 2px rgba(239, 68, 68, .08);
+    }
+
+    .field:disabled,
+    .field.disabled {
+      color: var(--text-placeholder);
+      background: #e9ecef;
+      border-color: #e3e6ea;
+      cursor: not-allowed;
+    }
+
+    select.field {
+      appearance: none;
+      padding-right: 30px;
+      background-image:
+        linear-gradient(45deg, transparent 50%, #8b98a6 50%),
+        linear-gradient(135deg, #8b98a6 50%, transparent 50%);
+      background-position:
+        calc(100% - 15px) 15px,
+        calc(100% - 10px) 15px;
+      background-size: 5px 5px, 5px 5px;
+      background-repeat: no-repeat;
+    }
+
+    textarea.field {
+      display: block;
+      width: 100%;
+      height: auto;
+      min-height: 78px;
+      padding: 8px 10px;
+      resize: vertical;
+    }
+
+    .create-menu-wrap {
+      position: relative;
+      display: inline-flex;
+    }
+
+    .split-button {
+      height: 36px;
+      display: inline-flex;
+      align-items: stretch;
+      border-radius: 6px;
+      overflow: hidden;
+      box-shadow: none;
+    }
+
+    .split-button .button {
+      height: 36px;
+      border-radius: 0;
+    }
+
+    .split-button .main-create {
+      border-right-color: rgba(255,255,255,.28);
+    }
+
+    .split-button .menu-create {
+      width: 38px;
+      padding: 0;
+    }
+
+    .create-menu {
+      position: absolute;
+      right: 0;
+      top: 42px;
+      width: 184px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #fff;
+      box-shadow: var(--shadow);
+      padding: 6px;
+      display: none;
+      z-index: 20;
+    }
+
+    .create-menu.show { display: grid; gap: 2px; }
+
+    .menu-item {
+      width: 100%;
+      min-height: 36px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px;
+      text-align: left;
+      font-size: var(--font-body2);
+      line-height: var(--line-body2);
+    }
+
+    .menu-item:hover {
+      background: var(--brand-subtle);
+      color: var(--brand-strong);
+    }
+
+    .content-panel {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(250px, 1fr));
+      gap: 12px;
+    }
+
+    .workflow-card {
+      min-height: 154px;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      display: grid;
+      grid-template-rows: 1fr auto;
+      gap: 14px;
+      transition: border-color .15s ease, box-shadow .15s ease;
+    }
+
+    .workflow-card:hover {
+      border-color: #c5ecd9;
+      box-shadow: var(--shadow);
+    }
+
+    .card-head {
+      display: grid;
+      grid-template-columns: 40px 1fr;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .icon-tile {
+      width: 40px;
+      height: 40px;
+      border-radius: 8px;
+      display: grid;
+      place-items: center;
+      background: var(--brand-subtle);
+      color: var(--brand-strong);
+    }
+
+    .icon-tile.blue { background: #edf4ff; color: var(--blue); }
+    .icon-tile.orange { background: #fff7ed; color: var(--orange); }
+    .icon-tile.purple { background: #f5f0ff; color: var(--purple); }
+    .icon-tile.teal { background: #e8faf8; color: var(--teal); }
+    .icon-tile.red { background: #fff0f0; color: var(--danger); }
+
+    .card-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .card-title h3 {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    .card-text {
+      margin-top: 6px;
+      color: var(--text-tertiary);
+      font-size: var(--font-body2);
+      line-height: var(--line-body2);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .chips {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+
+    .chip {
+      height: 22px;
+      padding: 0 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text-tertiary);
+      display: inline-flex;
+      align-items: center;
+      font-size: 12px;
+      line-height: 16px;
+    }
+
+    .chip.green {
+      color: var(--brand-strong);
+      background: var(--brand-subtle);
+      border-color: #c5ecd9;
+    }
+
+    .card-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      color: var(--text-tertiary);
+      font-size: var(--font-body2);
+      line-height: var(--line-body2);
+    }
+
+    .tab-content { display: none; }
+    .tab-content.active { display: block; }
+
+    .editor {
+      height: calc(100vh - 48px);
+      display: grid;
+      grid-template-columns: 184px minmax(0, 1fr);
+      min-height: 0;
+    }
+
+    .editor.sidebar-collapsed {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .flow-sidebar {
+      background: #f3f5f7;
+      border-right: 1px solid var(--border);
+      display: grid;
+      grid-template-rows: 48px 40px 1fr 48px;
+      min-height: 0;
+      min-width: 0;
+    }
+
+    .editor.sidebar-collapsed .flow-sidebar { display: none; }
+
+    .side-head {
+      height: 48px;
+      padding: 0 8px 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .side-title {
+      font-size: var(--font-h4);
+      line-height: var(--line-h4);
+      font-weight: 600;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    .side-filter {
+      padding: 4px 8px;
+    }
+
+    .side-filter .field {
+      height: 32px;
+      min-width: 0;
+      width: 100%;
+      font-size: var(--font-body2);
+    }
+
+    .workflow-tree {
+      overflow: auto;
+      padding: 4px 0;
+    }
+
+    .tree-group {
+      border-bottom: 1px solid var(--border);
+      padding: 6px 0;
+    }
+
+    .tree-folder,
+    .tree-item {
+      min-height: 32px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 10px;
+      color: var(--text-secondary);
+      font-size: var(--font-body2);
+      line-height: var(--line-body2);
+      min-width: 0;
+    }
+
+    .tree-folder { font-weight: 600; }
+    .tree-item { padding-left: 28px; color: var(--text-tertiary); }
+    .tree-item.active {
+      padding-left: 25px;
+      border-left: 3px solid var(--brand);
+      background: #e7f5ee;
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    .side-footer {
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      padding: 8px;
+    }
+
+    .side-footer .button { width: 100%; }
+
+    .workspace {
+      min-width: 0;
+      min-height: 0;
+      display: grid;
+      grid-template-rows: 48px minmax(0, 1fr) auto;
+    }
+
+    .editorbar {
+      height: 48px;
+      background: #fff;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 0 12px;
+      z-index: 7;
+    }
+
+    .title-row,
+    .editor-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .flow-title {
+      font-size: var(--font-h4);
+      line-height: var(--line-h4);
+      font-weight: 600;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    .status {
+      height: 22px;
+      display: inline-flex;
+      align-items: center;
+      padding: 0 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text-tertiary);
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 500;
+    }
+
+    .status.ready {
+      color: var(--brand-strong);
+      background: var(--brand-subtle);
+      border-color: #c5ecd9;
+    }
+
+    .canvas-area {
+      position: relative;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 1px 1px, #d8dee6 1px, transparent 1px) 0 0 / 22px 22px,
+        #fbfcfd;
+    }
+
+    .canvas-scroll {
+      position: absolute;
+      inset: 0;
+      overflow: auto;
+    }
+
+    .canvas-content {
+      position: relative;
+      width: 1320px;
+      height: 680px;
+      min-width: 100%;
+      min-height: 100%;
+    }
+
+    .canvas-actions {
+      position: absolute;
+      left: 12px;
+      top: 12px;
+      z-index: 8;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .tool-group {
+      display: flex;
+      flex-direction: column;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .tool-group .icon-button {
+      border: 0;
+      border-radius: 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .tool-group .icon-button:last-child { border-bottom: 0; }
+
+    .flow-svg {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 1320px;
+      height: 680px;
+      z-index: 1;
+      pointer-events: none;
+    }
+
+    .node {
+      position: absolute;
+      z-index: 2;
+      min-width: 210px;
+      min-height: 76px;
+      background: #fff;
+      border: 1px solid #dbe2e9;
+      border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(20, 23, 24, 0.06);
+      padding: 12px;
+    }
+
+    .node.selected {
+      border-color: var(--brand);
+      box-shadow: 0 0 0 2px #d9f4e8;
+    }
+
+    .node-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: var(--font-body1);
+      line-height: var(--line-body1);
+      font-weight: 600;
+    }
+
+    .node-desc {
+      margin-top: 4px;
+      color: var(--text-tertiary);
+      font-size: var(--font-body2);
+      line-height: var(--line-body2);
+    }
+
+    .node-port {
+      position: absolute;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #1f2937;
+      border: 2px solid #fff;
+    }
+
+    .node-port.in { left: -5px; top: 38px; }
+    .node-port.out { right: -5px; top: 38px; }
+
+    .node-add {
+      position: absolute;
+      right: -14px;
+      top: 30px;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 0;
+      display: grid;
+      place-items: center;
+      background: var(--brand);
+      color: #fff;
+      z-index: 5;
+    }
+
+    .node .node-add {
+      opacity: 0;
+      transform: scale(.92);
+      transition: opacity .15s ease, transform .15s ease;
+    }
+
+    .node:hover .node-add,
+    .node.selected .node-add {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    .branch-list {
+      margin-top: 8px;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 4px 12px;
+      color: var(--text-secondary);
+      font-size: var(--font-body2);
+      line-height: var(--line-body2);
+      font-weight: 500;
+    }
+
+    .loop-node {
+      width: 300px;
+      height: 178px;
+      background: rgba(255, 255, 255, 0.94);
+    }
+
+    .loop-child {
+      position: absolute;
+      left: 24px;
+      right: 24px;
+      bottom: 22px;
+      height: 72px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #fff;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px;
+    }
+
+    .loop-child strong {
+      display: block;
+      font-size: var(--font-body1);
+      line-height: 20px;
+      font-weight: 500;
+    }
+
+    .node-picker {
+      position: absolute;
+      left: clamp(252px, 42vw, 620px);
+      top: 68px;
+      width: 336px;
+      max-height: min(640px, calc(100% - 92px));
+      z-index: 12;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      box-shadow: var(--shadow);
+      display: none;
+      overflow: hidden;
+    }
+
+    .node-picker.show {
+      display: grid;
+      grid-template-rows: 48px minmax(0, 1fr);
+    }
+
+    .picker-head {
+      height: 48px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .picker-head h3 {
+      font-size: var(--font-body1);
+      line-height: var(--line-body1);
+      font-weight: 600;
+    }
+
+    #closePicker {
+      border: 0;
+      background: transparent;
+    }
+
+    .picker-body {
+      min-height: 0;
+      overflow: auto;
+      padding: 8px 8px 14px;
+    }
+
+    .picker-search-wrap {
+      position: relative;
+      margin-bottom: 8px;
+    }
+
+    .picker-search-wrap svg {
+      position: absolute;
+      left: 10px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 16px;
+      height: 16px;
+      color: var(--text-placeholder);
+      pointer-events: none;
+    }
+
+    .picker-search {
+      width: 100%;
+      height: 36px;
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      padding: 0 10px 0 32px;
+      color: var(--text-secondary);
+      font-size: var(--font-body2);
+      line-height: var(--line-body2);
+      outline: none;
+      transition: border-color .15s ease, box-shadow .15s ease;
+    }
+
+    .picker-search::placeholder {
+      color: var(--text-placeholder);
+    }
+
+    .picker-search:focus {
+      border-color: var(--brand);
+      box-shadow: 0 0 0 2px rgba(67, 191, 142, .12);
+    }
+
+    .category-title {
+      margin: 12px 8px 6px;
+      color: var(--text-tertiary);
+      font-size: var(--font-body2);
+      line-height: var(--line-body2);
+      font-weight: 600;
+    }
+
+    .category-title:first-of-type {
+      margin-top: 8px;
+    }
+
+    .picker-item {
+      width: 100%;
+      min-height: 56px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      padding: 8px 10px;
+      display: grid;
+      grid-template-columns: 32px minmax(0, 1fr);
+      column-gap: 8px;
+      align-items: center;
+      text-align: left;
+      color: var(--text-secondary);
+    }
+
+    .picker-item .icon-tile {
+      width: 32px;
+      height: 32px;
+      border-radius: 6px;
+    }
+
+    .picker-item .icon-tile svg {
+      width: 16px;
+      height: 16px;
+    }
+
+    .picker-item > span:last-child {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .picker-item:hover,
+    .picker-item.selected {
+      background: #eef7f2;
+    }
+
+    .picker-name {
+      display: block;
+      font-size: var(--font-body1);
+      line-height: 20px;
+      font-weight: 600;
+    }
+
+    .picker-desc {
+      display: block;
+      color: var(--text-tertiary);
+      font-size: var(--font-body2);
+      line-height: var(--line-body2);
+      margin-top: 0;
+    }
+
+    .settings-drawer {
+      position: absolute;
+      right: 12px;
+      top: 12px;
+      bottom: 52px;
+      width: 372px;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      box-shadow: var(--shadow);
+      z-index: 10;
+      display: grid;
+      grid-template-rows: 48px 40px minmax(0, 1fr) 52px;
+      overflow: hidden;
+    }
+
+    .drawer-head {
+      padding: 0 12px 0 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      cursor: grab;
+    }
+
+    .drawer-head:active { cursor: grabbing; }
+
+    .drawer-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      font-size: var(--font-body1);
+      line-height: var(--line-body1);
+      font-weight: 600;
+    }
+
+    .drawer-title .icon-tile {
+      width: 32px;
+      height: 32px;
+      border-radius: 7px;
+    }
+
+    .drawer-title .icon-tile svg {
+      width: 18px;
+      height: 18px;
+    }
+
+    .drawer-drag {
+      color: var(--text-placeholder);
+      display: grid;
+      place-items: center;
+      margin-left: auto;
+      cursor: grab;
+    }
+
+    .drawer-drag svg {
+      width: 16px;
+      height: 16px;
+      stroke-width: 2;
+    }
+
+    .setting-tabs {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 0 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .setting-tab {
+      height: 40px;
+      border: 0;
+      border-bottom: 2px solid transparent;
+      background: transparent;
+      color: var(--text-tertiary);
+      padding: 0;
+      font-weight: 400;
+      font-size: var(--font-body1);
+    }
+
+    .setting-tab.active {
+      color: var(--text-primary);
+      border-bottom-color: var(--brand);
+      font-weight: 500;
+    }
+
+    .drawer-body {
+      overflow: auto;
+      padding: 14px 16px;
+    }
+
+    .form-group { margin-bottom: 14px; }
+
+    .label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+      color: var(--text-secondary);
+      font-size: var(--font-body2);
+      line-height: var(--line-body2);
+      font-weight: 600;
+    }
+
+    .helper {
+      margin-top: 6px;
+      color: var(--text-tertiary);
+      font-size: var(--font-body2);
+      line-height: var(--line-body2);
+    }
+
+    .next-list {
+      display: grid;
+      gap: 8px;
+    }
+
+    .next-row {
+      min-height: 40px;
+      border: 1px dashed var(--border-strong);
+      border-radius: 6px;
+      background: #fbfcfd;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      color: var(--text-tertiary);
+      font-size: var(--font-body2);
+      line-height: var(--line-body2);
+    }
+
+    .drawer-footer {
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      padding: 10px 12px;
+      background: #fff;
+    }
+
+    #closeDrawer {
+      border: 0;
+      background: transparent;
+    }
+
+    .run-log {
+      display: none;
+      color: var(--text-secondary);
+    }
+
+    .run-log.active { display: block; }
+
+    .log-item {
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px;
+      margin-bottom: 8px;
+      background: #fff;
+    }
+
+    .floating-bar {
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      bottom: 12px;
+      min-height: 42px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 7;
+      pointer-events: none;
+    }
+
+    .floating-bar > * { pointer-events: auto; }
+
+    .bottom-tools {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      box-shadow: var(--shadow);
+      padding: 5px;
+    }
+
+    .mini-map {
+      width: 132px;
+      height: 82px;
+      border: 7px solid #e3e7eb;
+      border-radius: 6px;
+      background: #f8fafc;
+      position: relative;
+    }
+
+    .mini-map::after {
+      content: "";
+      position: absolute;
+      left: 18px;
+      top: 31px;
+      width: 84px;
+      height: 18px;
+      background:
+        linear-gradient(#91d397, #91d397) 0 7px / 26px 7px no-repeat,
+        linear-gradient(#91d397, #91d397) 34px 0 / 24px 7px no-repeat,
+        linear-gradient(#91d397, #91d397) 66px 9px / 28px 7px no-repeat;
+    }
+
+    .logs-dock {
+      height: 38px;
+      min-height: 38px;
+      border-top: 1px solid var(--border);
+      background: #fff;
+      box-shadow: 0 -1px 8px rgba(20, 23, 24, .04);
+      z-index: 9;
+      display: grid;
+      grid-template-columns: 160px 1fr 40px;
+      align-items: center;
+      padding: 0 12px;
+      color: var(--text-tertiary);
+      font-size: var(--font-body2);
+      line-height: var(--line-body2);
+      cursor: pointer;
+    }
+
+    .logs-dock.expanded {
+      height: 164px;
+      align-items: start;
+      padding-top: 10px;
+    }
+
+    .logs-hint {
+      color: var(--text-tertiary);
+      justify-self: end;
+      padding-right: 8px;
+    }
+
+    #toggleLogs {
+      border: 0;
+      background: transparent;
+      justify-self: end;
+    }
+
+    #toggleLogs svg {
+      transition: transform .15s ease;
+    }
+
+    .logs-dock.expanded #toggleLogs svg {
+      transform: rotate(180deg);
+    }
+
+    .logs-table {
+      display: none;
+      grid-column: 1 / -1;
+      margin-top: 8px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+      background: #fff;
+    }
+
+    .logs-dock.expanded .logs-table { display: block; }
+
+    .log-row {
+      display: grid;
+      grid-template-columns: 96px 120px 1fr 96px;
+      border-top: 1px solid var(--border);
+    }
+
+    .log-row:first-child {
+      border-top: 0;
+      background: #eef7f2;
+      color: var(--text-secondary);
+      font-weight: 600;
+    }
+
+    .log-cell { padding: 7px 10px; }
+
+    .canvas-content.blank-flow .flow-svg,
+    .canvas-content.blank-flow .node:not([data-node="start"]) {
+      display: none;
+    }
+
+    .canvas-content.blank-flow .node[data-node="start"] {
+      left: 390px !important;
+      top: 190px !important;
+    }
+
+    .modal-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: rgba(20, 23, 24, .42);
+    }
+
+    .modal-layer.show {
+      display: flex;
+    }
+
+    .workflow-modal {
+      width: min(720px, calc(100vw - 48px));
+      max-height: calc(100vh - 48px);
+      overflow: auto;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      box-shadow: 0 10px 32px -4px rgba(0, 0, 0, .2);
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr) auto;
+    }
+
+    .modal-head {
+      min-height: 56px;
+      padding: 18px 24px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .modal-title {
+      font-size: var(--font-h2);
+      line-height: var(--line-h2);
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .modal-copy {
+      margin-top: 4px;
+      color: var(--text-tertiary);
+      font-size: var(--font-body2);
+      line-height: var(--line-body2);
+    }
+
+    .modal-body {
+      padding: 20px 24px;
+      display: grid;
+      gap: 20px;
+    }
+
+    .modal-section {
+      display: grid;
+      gap: 10px;
+    }
+
+    .modal-section-title {
+      color: var(--text-secondary);
+      font-size: var(--font-body1);
+      line-height: 20px;
+      font-weight: 500;
+    }
+
+    .optional-note {
+      color: var(--text-tertiary);
+      font-size: var(--font-body2);
+      line-height: var(--line-body2);
+      font-weight: 400;
+    }
+
+    .modal-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .start-options {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .start-option {
+      min-height: 92px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #fff;
+      padding: 12px;
+      display: grid;
+      grid-template-columns: 36px minmax(0, 1fr);
+      gap: 10px;
+      text-align: left;
+      color: var(--text-secondary);
+    }
+
+    .start-option:hover {
+      border-color: #c5ecd9;
+      background: #fbfefc;
+    }
+
+    .start-option.selected {
+      border-color: var(--brand);
+      background: var(--brand-subtle);
+      box-shadow: 0 0 0 2px rgba(67, 191, 142, .12);
+    }
+
+    .start-option .icon-tile {
+      width: 36px;
+      height: 36px;
+      border-radius: 8px;
+    }
+
+    .start-name {
+      display: block;
+      font-size: var(--font-body1);
+      line-height: 20px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .start-desc {
+      display: block;
+      margin-top: 4px;
+      font-size: var(--font-body2);
+      line-height: var(--line-body2);
+      color: var(--text-tertiary);
+    }
+
+    .modal-footer {
+      min-height: 56px;
+      padding: 12px 24px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .modal-footer .helper {
+      margin: 0;
+    }
+
+    .modal-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 26px;
+      transform: translateX(-50%) translateY(8px);
+      opacity: 0;
+      pointer-events: none;
+      background: #141718;
+      color: #fff;
+      border-radius: 6px;
+      padding: 9px 12px;
+      box-shadow: var(--shadow);
+      z-index: 30;
+      transition: .18s ease;
+      font-size: var(--font-body2);
+      line-height: var(--line-body2);
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    @media (max-width: 1180px) {
+      .cards { grid-template-columns: repeat(2, minmax(240px, 1fr)); }
+      .editor { grid-template-columns: minmax(0, 1fr); }
+      .flow-sidebar { display: none; }
+      .node-picker { left: 74px; }
+    }
+
+    @media (max-width: 860px) {
+      body { overflow: auto; }
+      .prototype { grid-template-columns: 1fr; }
+      .rail { display: none; }
+      .cards { grid-template-columns: 1fr; }
+      .management { height: auto; min-height: calc(100vh - 48px); padding: 14px; }
+      .modal-grid,
+      .start-options {
+        grid-template-columns: 1fr;
+      }
+      .settings-drawer {
+        left: 12px;
+        width: auto;
+        top: auto;
+        height: 54vh;
+      }
+      .floating-bar { right: 0; }
+    }
+  </style>
+</head>
+<body>
+  <svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden">
+    <symbol id="ph-squares" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></symbol>
+    <symbol id="ph-flow" viewBox="0 0 24 24"><path d="M6 6h4v4H6zM14 14h4v4h-4zM8 10v2a4 4 0 0 0 4 4h2M10 8h2a4 4 0 0 1 4 4v2"/></symbol>
+    <symbol id="ph-node" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M8 9h8M8 13h5"/></symbol>
+    <symbol id="ph-chat" viewBox="0 0 24 24"><path d="M5 6h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H9l-4 3v-3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/></symbol>
+    <symbol id="ph-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16.5 16.5 3.5 3.5"/></symbol>
+    <symbol id="ph-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="ph-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="ph-play" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7V5Z"/></symbol>
+    <symbol id="ph-save" viewBox="0 0 24 24"><path d="M5 4h12l2 2v14H5V4Z"/><path d="M8 4v6h8V4M8 20v-6h8v6"/></symbol>
+    <symbol id="ph-caret-left" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+    <symbol id="ph-caret-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="ph-caret-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="ph-magic" viewBox="0 0 24 24"><path d="m14 4 6 6-10 10H4v-6L14 4ZM13 5l6 6M5 19l4-4"/><path d="M5 5v3M3.5 6.5h3M19 16v3M17.5 17.5h3"/></symbol>
+    <symbol id="ph-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v5l3 2"/></symbol>
+    <symbol id="ph-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7.1 7.1 0 0 0-.1-1l2-1.5-2-3.4-2.4 1a7.6 7.6 0 0 0-1.8-1L14.4 3h-4.8l-.4 3.1a7.6 7.6 0 0 0-1.8 1l-2.4-1-2 3.4L5.1 11a7.1 7.1 0 0 0 0 2L3 14.5l2 3.4 2.4-1a7.6 7.6 0 0 0 1.8 1l.4 3.1h4.8l.4-3.1a7.6 7.6 0 0 0 1.8-1l2.4 1 2-3.4-2.1-1.5a7.1 7.1 0 0 0 .1-1Z"/></symbol>
+    <symbol id="ph-user-check" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M3 20a6 6 0 0 1 12 0M16 12l2 2 4-5"/></symbol>
+    <symbol id="ph-branch" viewBox="0 0 24 24"><path d="M7 6v5a4 4 0 0 0 4 4h6"/><path d="m15 11 4 4-4 4"/><circle cx="7" cy="5" r="2"/><circle cx="7" cy="19" r="2"/><path d="M7 17v-6"/></symbol>
+    <symbol id="ph-repeat" viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11V8a2 2 0 0 1 2-2h16"/><path d="m7 22-4-4 4-4"/><path d="M21 13v3a2 2 0 0 1-2 2H3"/></symbol>
+    <symbol id="ph-api" viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="12" rx="2"/><path d="M8 7V5M16 7V5M8 12h.01M12 12h.01M16 12h.01M8 16h8"/></symbol>
+    <symbol id="ph-brackets" viewBox="0 0 24 24"><path d="M8 5H5v14h3M16 5h3v14h-3M10 9l-2 3 2 3M14 9l2 3-2 3"/></symbol>
+    <symbol id="ph-robot" viewBox="0 0 24 24"><rect x="5" y="8" width="14" height="10" rx="2"/><path d="M12 8V5M9 5h6M9 13h.01M15 13h.01M9 17h6"/></symbol>
+    <symbol id="ph-image" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="m7 16 4-4 3 3 2-2 3 3"/><circle cx="9" cy="9" r="1"/></symbol>
+    <symbol id="ph-fit" viewBox="0 0 24 24"><path d="M8 4H4v4M16 4h4v4M8 20H4v-4M20 16v4h-4"/></symbol>
+    <symbol id="ph-hand" viewBox="0 0 24 24"><path d="M7 12V7a2 2 0 1 1 4 0v4-6a2 2 0 1 1 4 0v7-4a2 2 0 1 1 4 0v6a7 7 0 0 1-7 7h-1a7 7 0 0 1-6.6-4.7L3 13a2 2 0 0 1 4-1Z"/></symbol>
+    <symbol id="ph-pointer" viewBox="0 0 24 24"><path d="m5 4 14 8-6 2-2 6L5 4Z"/></symbol>
+    <symbol id="ph-layout" viewBox="0 0 24 24"><path d="M4 7h16M7 4v16M4 17h16M17 4v16"/></symbol>
+    <symbol id="ph-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="ph-arrow-u-left" viewBox="0 0 24 24"><path d="M9 7 5 11l4 4"/><path d="M5 11h9a5 5 0 0 1 0 10h-1"/></symbol>
+    <symbol id="ph-arrow-u-right" viewBox="0 0 24 24"><path d="m15 7 4 4-4 4"/><path d="M19 11h-9a5 5 0 0 0 0 10h1"/></symbol>
+    <symbol id="ph-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+    <symbol id="ph-dots-six" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/></symbol>
+  </svg>
+
+  <div class="prototype">
+    <aside class="rail">
+      <div class="logo">TS</div>
+      <button class="nav-icon" aria-label="儀表板"><svg><use href="#ph-squares"></use></svg></button>
+      <button class="nav-icon" aria-label="聊天"><svg><use href="#ph-chat"></use></svg></button>
+      <button class="nav-icon active" aria-label="工作流"><svg><use href="#ph-flow"></use></svg></button>
+      <button class="nav-icon" aria-label="節點"><svg><use href="#ph-node"></use></svg></button>
+      <button class="nav-icon" aria-label="設定"><svg><use href="#ph-gear"></use></svg></button>
+    </aside>
+
+    <main class="app">
+      <header class="topbar">
+        <nav class="top-nav" aria-label="工作流模組導覽">
+          <button class="top-tab active">工作流管理</button>
+          <button class="top-tab">節點管理</button>
+        </nav>
+        <div class="top-actions">
+          <button class="icon-button" aria-label="設定"><svg><use href="#ph-gear"></use></svg></button>
+          <div class="avatar">T</div>
+        </div>
+      </header>
+
+      <section id="managementScreen" class="screen active">
+        <div class="management">
+          <div class="page-head">
+            <div>
+              <h1>工作流管理</h1>
+              <p class="muted">管理工作流、節點模板與可啟用的自動化流程</p>
+            </div>
+            <div class="create-menu-wrap">
+              <div class="split-button">
+                <button class="button brand main-create" id="createWorkflow"><svg><use href="#ph-plus"></use></svg>新增工作流</button>
+                <button class="button brand menu-create" id="toggleCreateMenu" aria-label="選擇新增工作流方式"><svg><use href="#ph-caret-down"></use></svg></button>
+              </div>
+              <div class="create-menu" id="createMenu">
+                <button class="menu-item" id="createBlank"><svg><use href="#ph-plus"></use></svg>建立空白工作流</button>
+                <button class="menu-item" id="createFromTemplate"><svg><use href="#ph-squares"></use></svg>從範本建立</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="subtabs" role="tablist">
+            <button class="subtab active" data-tab="myWorkflows"><svg><use href="#ph-squares"></use></svg>我的工作流</button>
+            <button class="subtab" data-tab="templates"><svg><use href="#ph-squares"></use></svg>推薦範本</button>
+          </div>
+
+          <div class="toolbar-row">
+            <div class="top-actions">
+              <input class="field" placeholder="搜尋工作流名稱">
+              <select class="field"><option>全部狀態</option><option>啟用</option><option>草稿</option><option>停用</option></select>
+              <select class="field"><option>全部模組</option><option>TS Chat</option><option>素材生成</option><option>審核流程</option></select>
+            </div>
+            <button class="button"><svg><use href="#ph-list"></use></svg>列表檢視</button>
+          </div>
+
+          <div id="myWorkflows" class="tab-content active">
+            <div class="cards">
+              <article class="workflow-card" data-open-editor>
+                <div class="card-head">
+                  <div class="icon-tile"><svg><use href="#ph-chat"></use></svg></div>
+                  <div>
+                    <div class="card-title">
+                      <h3>客服回覆自動化</h3>
+                      <span class="status ready">啟用</span>
+                    </div>
+                    <p class="card-text">正式回信、滿意度確認、簽核結果與後勤管理審核流程。</p>
+                    <div class="chips">
+                      <span class="chip green">TS Chat</span>
+                      <span class="chip">9 節點</span>
+                      <span class="chip">人工審核</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="card-foot"><span>更新於 2026-06-23 17:42</span><button class="button">編輯</button></div>
+              </article>
+
+              <article class="workflow-card" data-open-editor>
+                <div class="card-head">
+                  <div class="icon-tile orange"><svg><use href="#ph-image"></use></svg></div>
+                  <div>
+                    <div class="card-title">
+                      <h3>商品素材產出與送審</h3>
+                      <span class="status">草稿</span>
+                    </div>
+                    <p class="card-text">依商品資料產出社群素材，完成後建立審核任務並通知負責人。</p>
+                    <div class="chips">
+                      <span class="chip green">素材生成</span>
+                      <span class="chip">審核流程</span>
+                      <span class="chip">通知</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="card-foot"><span>更新於 2026-06-21 13:08</span><button class="button">編輯</button></div>
+              </article>
+
+              <article class="workflow-card" data-open-editor>
+                <div class="card-head">
+                  <div class="icon-tile teal"><svg><use href="#ph-repeat"></use></svg></div>
+                  <div>
+                    <div class="card-title">
+                      <h3>客戶分流匯整</h3>
+                      <span class="status ready">啟用</span>
+                    </div>
+                    <p class="card-text">依客戶分級進行多路分支、逐筆處理，再匯整輸出給營運團隊。</p>
+                    <div class="chips">
+                      <span class="chip">條件與流程</span>
+                      <span class="chip">API</span>
+                      <span class="chip">資料處理</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="card-foot"><span>更新於 2026-06-19 09:30</span><button class="button">編輯</button></div>
+              </article>
+            </div>
+          </div>
+
+          <div id="templates" class="tab-content">
+            <div class="cards">
+              <article class="workflow-card">
+                <div class="card-head">
+                  <div class="icon-tile"><svg><use href="#ph-chat"></use></svg></div>
+                  <div>
+                    <div class="card-title"><h3>客服訊息分類與回覆</h3></div>
+                    <p class="card-text">判斷訊息意圖，產生回覆草稿，必要時送人工審核。</p>
+                    <div class="chips"><span class="chip green">TS Chat</span><span class="chip">AI 處理</span><span class="chip">人工審核</span></div>
+                  </div>
+                </div>
+                <div class="card-foot"><span>適用：客服、售後、會員服務</span><button class="button outline-brand"><svg><use href="#ph-plus"></use></svg>使用</button></div>
+              </article>
+
+              <article class="workflow-card">
+                <div class="card-head">
+                  <div class="icon-tile orange"><svg><use href="#ph-image"></use></svg></div>
+                  <div>
+                    <div class="card-title"><h3>圖文素材產出與審核</h3></div>
+                    <p class="card-text">依活動需求生成文案與圖片，送出簽核後通知指定角色。</p>
+                    <div class="chips"><span class="chip green">素材生成</span><span class="chip">審核流程</span><span class="chip">通知</span></div>
+                  </div>
+                </div>
+                <div class="card-foot"><span>適用：行銷、電商、社群</span><button class="button outline-brand"><svg><use href="#ph-plus"></use></svg>使用</button></div>
+              </article>
+
+              <article class="workflow-card">
+                <div class="card-head">
+                  <div class="icon-tile teal"><svg><use href="#ph-api"></use></svg></div>
+                  <div>
+                    <div class="card-title"><h3>API 資料同步</h3></div>
+                    <p class="card-text">呼叫外部 API，格式化欄位後更新 TS 內部資料或建立任務。</p>
+                    <div class="chips"><span class="chip">API / 外部服務</span><span class="chip">資料處理</span></div>
+                  </div>
+                </div>
+                <div class="card-foot"><span>適用：系統串接、資料同步</span><button class="button outline-brand"><svg><use href="#ph-plus"></use></svg>使用</button></div>
+              </article>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="editorScreen" class="screen">
+        <div class="editor" id="editorLayout">
+          <aside class="flow-sidebar">
+            <div class="side-head">
+              <div class="side-title">工作流</div>
+              <button class="icon-button" id="collapseSidebar" aria-label="收合側欄"><svg><use href="#ph-caret-left"></use></svg></button>
+            </div>
+            <div class="side-filter"><input class="field" placeholder="搜尋工作流"></div>
+            <div class="workflow-tree">
+              <div class="tree-group">
+                <div class="tree-folder"><svg><use href="#ph-caret-down"></use></svg>遠百簽核 <span class="muted">(2)</span></div>
+                <div class="tree-item active">客服回覆自動化</div>
+                <div class="tree-item">Elearning 推送課程</div>
+              </div>
+              <div class="tree-group">
+                <div class="tree-folder"><svg><use href="#ph-caret-right"></use></svg>商品審查 <span class="muted">(3)</span></div>
+              </div>
+              <div class="tree-group">
+                <div class="tree-folder"><svg><use href="#ph-caret-right"></use></svg>loop test <span class="muted">(2)</span></div>
+              </div>
+            </div>
+            <div class="side-footer"><button class="button brand"><svg><use href="#ph-plus"></use></svg>新增工作流</button></div>
+          </aside>
+
+          <div class="workspace">
+            <div class="editorbar">
+              <div class="title-row">
+                <button class="icon-button" id="expandSidebar" aria-label="展開側欄"><svg><use href="#ph-caret-right"></use></svg></button>
+                <button class="button ghost" id="backHome"><svg><use href="#ph-caret-left"></use></svg>返回</button>
+                <div class="flow-title">客服回覆自動化</div>
+                <span class="status ready">就緒</span>
+              </div>
+              <div class="editor-actions">
+                <button class="button"><svg><use href="#ph-play"></use></svg>測試運行</button>
+                <button class="button"><svg><use href="#ph-api"></use></svg>透過 API 執行</button>
+                <button class="button brand"><svg><use href="#ph-save"></use></svg>儲存</button>
+              </div>
+            </div>
+
+            <div class="canvas-area">
+              <div class="canvas-actions">
+                <div class="tool-group">
+                  <button class="icon-button" id="openPickerFromToolbar" aria-label="新增節點"><svg><use href="#ph-plus"></use></svg></button>
+                  <button class="icon-button active" aria-label="選取"><svg><use href="#ph-pointer"></use></svg></button>
+                  <button class="icon-button" aria-label="拖曳畫布"><svg><use href="#ph-hand"></use></svg></button>
+                  <button class="icon-button" id="autoLayout" aria-label="重新排版"><svg><use href="#ph-layout"></use></svg></button>
+                </div>
+              </div>
+
+              <div class="canvas-scroll">
+                <div class="canvas-content">
+                  <svg class="flow-svg" viewBox="0 0 1320 680" preserveAspectRatio="none">
+                    <path d="M310 198 C340 198 360 198 390 198" stroke="#2fa376" stroke-width="3" fill="none"/>
+                    <path d="M600 198 C642 151 650 118 690 118" stroke="#2fa376" stroke-width="3" fill="none"/>
+                    <path d="M600 214 C640 246 652 283 690 283" stroke="#2fa376" stroke-width="3" fill="none"/>
+                    <path d="M600 234 C644 330 652 448 690 448" stroke="#2fa376" stroke-width="3" fill="none"/>
+                    <path d="M900 118 C930 118 947 258 980 258" stroke="#2fa376" stroke-width="3" fill="none"/>
+                    <path d="M900 283 C935 283 948 258 980 258" stroke="#2fa376" stroke-width="3" fill="none"/>
+                  </svg>
+
+                  <div class="node" data-node="start" style="left:100px;top:160px">
+                  <span class="node-port out"></span>
+                  <button class="node-add" data-open-picker aria-label="新增下一個節點"><svg><use href="#ph-plus"></use></svg></button>
+                  <div class="node-head"><span class="icon-tile"><svg><use href="#ph-play"></use></svg></span>官網信箱下載</div>
+                  <div class="node-desc">起始與觸發</div>
+                </div>
+
+                  <div class="node selected" data-node="confirm" style="left:390px;top:160px">
+                  <span class="node-port in"></span><span class="node-port out"></span>
+                  <button class="node-add" data-open-picker aria-label="新增下一個節點"><svg><use href="#ph-plus"></use></svg></button>
+                  <div class="node-head"><span class="icon-tile orange"><svg><use href="#ph-user-check"></use></svg></span>客服回覆確認信</div>
+                  <div class="node-desc">人工審核：確認回覆是否可送出</div>
+                  <div class="branch-list"><span>失敗</span><span>FAIL</span><span>成功</span><span>OK</span></div>
+                </div>
+
+                  <div class="node" data-node="chat" style="left:690px;top:80px">
+                  <span class="node-port in"></span><span class="node-port out"></span>
+                  <button class="node-add" data-open-picker aria-label="新增下一個節點"><svg><use href="#ph-plus"></use></svg></button>
+                  <div class="node-head"><span class="icon-tile teal"><svg><use href="#ph-chat"></use></svg></span>客服類簽核</div>
+                  <div class="node-desc">TS 模組動作：發送聊天訊息</div>
+                </div>
+
+                  <div class="node" data-node="format" style="left:690px;top:245px">
+                  <span class="node-port in"></span><span class="node-port out"></span>
+                  <button class="node-add" data-open-picker aria-label="新增下一個節點"><svg><use href="#ph-plus"></use></svg></button>
+                  <div class="node-head"><span class="icon-tile purple"><svg><use href="#ph-brackets"></use></svg></span>簽核結果</div>
+                  <div class="node-desc">資料處理：格式化輸出</div>
+                </div>
+
+                  <div class="node" data-node="api" style="left:690px;top:410px">
+                  <span class="node-port in"></span><span class="node-port out"></span>
+                  <button class="node-add" data-open-picker aria-label="新增下一個節點"><svg><use href="#ph-plus"></use></svg></button>
+                  <div class="node-head"><span class="icon-tile teal"><svg><use href="#ph-api"></use></svg></span>後勤管理簽核</div>
+                  <div class="node-desc">API / 外部服務</div>
+                </div>
+
+                  <div class="node loop-node" data-node="loop" style="left:980px;top:220px">
+                  <span class="node-port in"></span><span class="node-port out"></span>
+                  <button class="node-add" data-open-picker aria-label="新增下一個節點"><svg><use href="#ph-plus"></use></svg></button>
+                  <div class="node-head"><span class="icon-tile blue"><svg><use href="#ph-repeat"></use></svg></span>逐筆處理通知</div>
+                  <div class="node-desc">條件與流程：迴圈</div>
+                  <div class="loop-child"><span class="icon-tile blue"><svg><use href="#ph-node"></use></svg></span><div><strong>建立內部任務</strong><div class="node-desc">TS 模組動作</div></div></div>
+                  </div>
+               </div>
+              </div>
+
+              <div class="node-picker" id="nodePicker">
+                <div class="picker-head">
+                  <h3>新增節點</h3>
+                  <button class="icon-button" id="closePicker" aria-label="關閉新增節點"><svg><use href="#ph-x"></use></svg></button>
+                </div>
+                <div class="picker-body">
+                  <div class="picker-search-wrap"><svg><use href="#ph-search"></use></svg><input class="picker-search" placeholder="搜尋節點類型"></div>
+                  <div class="category-title">起始與觸發</div>
+                  <button class="picker-item" data-pick="schedule"><span class="icon-tile"><svg><use href="#ph-clock"></use></svg></span><span><span class="picker-name">排程觸發</span><span class="picker-desc">依固定時間自動啟動流程</span></span></button>
+                  <button class="picker-item" data-pick="webhook"><span class="icon-tile teal"><svg><use href="#ph-api"></use></svg></span><span><span class="picker-name">Webhook 觸發</span><span class="picker-desc">接收外部 HTTP 請求</span></span></button>
+
+                  <div class="category-title">AI 處理</div>
+                  <button class="picker-item" data-pick="agent"><span class="icon-tile purple"><svg><use href="#ph-robot"></use></svg></span><span><span class="picker-name">AI Agent</span><span class="picker-desc">理解內容並執行 AI 任務</span></span></button>
+                  <button class="picker-item" data-pick="llm"><span class="icon-tile blue"><svg><use href="#ph-brackets"></use></svg></span><span><span class="picker-name">文字生成</span><span class="picker-desc">生成、摘要或分類文字</span></span></button>
+
+                  <div class="category-title">條件與流程</div>
+                  <button class="picker-item" data-pick="condition"><span class="icon-tile teal"><svg><use href="#ph-branch"></use></svg></span><span><span class="picker-name">條件判斷</span><span class="picker-desc">依條件決定下一步</span></span></button>
+                  <button class="picker-item" data-pick="switch"><span class="icon-tile orange"><svg><use href="#ph-flow"></use></svg></span><span><span class="picker-name">多路分支</span><span class="picker-desc">依多個規則分流</span></span></button>
+                  <button class="picker-item" data-pick="loop"><span class="icon-tile teal"><svg><use href="#ph-repeat"></use></svg></span><span><span class="picker-name">迴圈</span><span class="picker-desc">逐筆處理清單資料</span></span></button>
+
+                  <div class="category-title">TS 模組動作</div>
+                  <button class="picker-item" data-pick="tschat"><span class="icon-tile"><svg><use href="#ph-chat"></use></svg></span><span><span class="picker-name">發送聊天訊息</span><span class="picker-desc">串接 TS Chat</span></span></button>
+                  <button class="picker-item" data-pick="material"><span class="icon-tile orange"><svg><use href="#ph-image"></use></svg></span><span><span class="picker-name">建立圖文素材</span><span class="picker-desc">串接素材生成模組</span></span></button>
+                  <button class="picker-item" data-pick="approval"><span class="icon-tile red"><svg><use href="#ph-user-check"></use></svg></span><span><span class="picker-name">建立審核任務</span><span class="picker-desc">串接審核流程</span></span></button>
+
+                  <div class="category-title">資料與外部服務</div>
+                  <button class="picker-item" data-pick="data"><span class="icon-tile purple"><svg><use href="#ph-brackets"></use></svg></span><span><span class="picker-name">資料處理</span><span class="picker-desc">格式化、合併或轉換資料</span></span></button>
+                  <button class="picker-item" data-pick="api"><span class="icon-tile teal"><svg><use href="#ph-api"></use></svg></span><span><span class="picker-name">API / 外部服務</span><span class="picker-desc">呼叫第三方或內部服務</span></span></button>
+                </div>
+              </div>
+
+              <aside class="settings-drawer" id="settingsDrawer">
+                <div class="drawer-head">
+                  <div class="drawer-title"><span id="drawerIconSlot"><span class="icon-tile orange"><svg><use href="#ph-user-check"></use></svg></span></span><span id="drawerTitle">客服回覆確認信</span></div>
+                  <span class="drawer-drag" aria-hidden="true"><svg><use href="#ph-dots-six"></use></svg></span>
+                  <button class="icon-button" id="closeDrawer" aria-label="關閉設定"><svg><use href="#ph-x"></use></svg></button>
+                </div>
+                <div class="setting-tabs">
+                  <button class="setting-tab active" data-setting-tab="settings">設定</button>
+                  <button class="setting-tab" data-setting-tab="runs">執行結果</button>
+                </div>
+                <div class="drawer-body">
+                  <div id="settingsPane"></div>
+                  <div id="runsPane" class="run-log">
+                    <div class="log-item"><strong>最近一次運行成功</strong><p class="helper">RUN-1024 · 2026-06-23 17:42 · 1.8s</p></div>
+                    <div class="log-item"><strong>輸出</strong><p class="helper">{ approved: true, reviewer: "客服主管", comment: "可送出" }</p></div>
+                  </div>
+                </div>
+                <div class="drawer-footer">
+                  <button class="button">取消</button>
+                  <button class="button brand" id="saveNode">套用設定</button>
+                </div>
+              </aside>
+
+              <div class="floating-bar">
+                <div class="bottom-tools">
+                  <button class="icon-button" aria-label="復原"><svg><use href="#ph-arrow-u-left"></use></svg></button>
+                  <button class="icon-button" aria-label="重做"><svg><use href="#ph-arrow-u-right"></use></svg></button>
+                  <button class="icon-button" id="fitCanvas" aria-label="符合畫面"><svg><use href="#ph-fit"></use></svg></button>
+                  <button class="icon-button" aria-label="縮小"><svg><use href="#ph-minus"></use></svg></button>
+                  <button class="button">83%</button>
+                  <button class="icon-button" aria-label="放大"><svg><use href="#ph-plus"></use></svg></button>
+                </div>
+                <div class="mini-map" aria-label="小地圖"></div>
+              </div>
+
+            </div>
+            <div class="logs-dock" id="logsDock">
+              <strong>執行紀錄</strong>
+              <span class="logs-hint" id="logsHint">點擊展開</span>
+              <button class="icon-button" id="toggleLogs" aria-label="展開執行紀錄"><svg><use href="#ph-caret-down"></use></svg></button>
+              <div class="logs-table">
+                <div class="log-row"><div class="log-cell">狀態</div><div class="log-cell">執行ID</div><div class="log-cell">節點名稱</div><div class="log-cell">耗時</div></div>
+                <div class="log-row"><div class="log-cell">成功</div><div class="log-cell">RUN-1024</div><div class="log-cell">客服回覆確認信</div><div class="log-cell">1.8s</div></div>
+                <div class="log-row"><div class="log-cell">等待</div><div class="log-cell">RUN-1025</div><div class="log-cell">人工審核</div><div class="log-cell">--</div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="modal-layer" id="createWorkflowModal" aria-hidden="true">
+    <section class="workflow-modal" role="dialog" aria-modal="true" aria-labelledby="createWorkflowTitle">
+      <header class="modal-head">
+        <div>
+          <h2 class="modal-title" id="createWorkflowTitle">建立空白工作流</h2>
+          <p class="modal-copy">先選擇流程如何開始，名稱與描述可之後再補。</p>
+        </div>
+        <button class="icon-button borderless" id="closeCreateModal" aria-label="關閉建立工作流"><svg><use href="#ph-x"></use></svg></button>
+      </header>
+      <div class="modal-body">
+        <div class="modal-section">
+          <div class="modal-section-title">基本資訊 <span class="optional-note">選填</span></div>
+          <div class="modal-grid">
+            <div class="form-group">
+              <div class="label"><span>工作流名稱</span></div>
+              <input class="field" id="newWorkflowName" placeholder="未命名工作流">
+            </div>
+            <div class="form-group">
+              <div class="label"><span>所屬模組</span></div>
+              <select class="field" id="newWorkflowModule">
+                <option>TS Chat</option>
+                <option>素材生成</option>
+                <option>審核流程</option>
+                <option>資料同步</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <div class="label"><span>描述</span><span>選填</span></div>
+            <textarea class="field" id="newWorkflowDesc" placeholder="補充這個流程的使用情境，之後也可以再編輯。"></textarea>
+          </div>
+        </div>
+
+        <div class="modal-section">
+          <div class="modal-section-title">選擇起始方式</div>
+          <div class="start-options" role="radiogroup" aria-label="工作流起始方式">
+            <button class="start-option selected" type="button" data-start-method="manual" role="radio" aria-checked="true">
+              <span class="icon-tile"><svg><use href="#ph-play"></use></svg></span>
+              <span><span class="start-name">手動啟動</span><span class="start-desc">建立後可在畫布測試運行，適合先整理流程草稿。</span></span>
+            </button>
+            <button class="start-option" type="button" data-start-method="schedule" role="radio" aria-checked="false">
+              <span class="icon-tile teal"><svg><use href="#ph-clock"></use></svg></span>
+              <span><span class="start-name">排程觸發</span><span class="start-desc">依固定時間自動啟動，例如每日彙整或週期通知。</span></span>
+            </button>
+            <button class="start-option" type="button" data-start-method="webhook" role="radio" aria-checked="false">
+              <span class="icon-tile blue"><svg><use href="#ph-api"></use></svg></span>
+              <span><span class="start-name">Webhook / API</span><span class="start-desc">接收外部系統請求，適合串接表單、官網或既有服務。</span></span>
+            </button>
+            <button class="start-option" type="button" data-start-method="ts-event" role="radio" aria-checked="false">
+              <span class="icon-tile orange"><svg><use href="#ph-flow"></use></svg></span>
+              <span><span class="start-name">TS 事件觸發</span><span class="start-desc">由聊天、素材、簽核或任務狀態變更啟動流程。</span></span>
+            </button>
+          </div>
+        </div>
+      </div>
+      <footer class="modal-footer">
+        <p class="helper">建立後會先放入 Start 節點，並開啟右側設定。</p>
+        <div class="modal-actions">
+          <button class="button" id="cancelCreateWorkflow">取消</button>
+          <button class="button brand" id="confirmCreateWorkflow"><svg><use href="#ph-plus"></use></svg>建立工作流</button>
+        </div>
+      </footer>
+    </section>
+  </div>
+
+  <div class="toast" id="toast">已套用</div>
+
+  <script>
+    const managementScreen = document.getElementById("managementScreen");
+    const editorScreen = document.getElementById("editorScreen");
+    const editorLayout = document.getElementById("editorLayout");
+    const nodePicker = document.getElementById("nodePicker");
+    const settingsDrawer = document.getElementById("settingsDrawer");
+    const canvasArea = document.querySelector(".canvas-area");
+    const canvasContent = document.querySelector(".canvas-content");
+    const createMenu = document.getElementById("createMenu");
+    const createWorkflowModal = document.getElementById("createWorkflowModal");
+    const workflowTitle = document.querySelector(".flow-title");
+    const drawerTitle = document.getElementById("drawerTitle");
+    const drawerIconSlot = document.getElementById("drawerIconSlot");
+    const settingsPane = document.getElementById("settingsPane");
+    const runsPane = document.getElementById("runsPane");
+    const toast = document.getElementById("toast");
+
+    const iconByType = {
+      start: ["", "ph-play"],
+      confirm: ["orange", "ph-user-check"],
+      chat: ["teal", "ph-chat"],
+      format: ["purple", "ph-brackets"],
+      api: ["teal", "ph-api"],
+      loop: ["blue", "ph-repeat"],
+      tschat: ["", "ph-chat"],
+      material: ["orange", "ph-image"],
+      approval: ["red", "ph-user-check"],
+      condition: ["teal", "ph-branch"],
+      agent: ["purple", "ph-robot"],
+      data: ["purple", "ph-brackets"]
+    };
+
+    const nodeSettings = {
+      start: {
+        title: "官網信箱下載",
+        type: "start",
+        body: `
+          <div class="form-group"><div class="label"><span>觸發方式</span></div><select class="field"><option>收到信件時</option><option>Webhook 觸發</option><option>手動觸發</option></select></div>
+          <div class="form-group"><div class="label"><span>輸入參數</span></div><textarea class="field">email_id, sender, subject, body</textarea><p class="helper">起始節點定義後續節點可使用的流程資料。</p></div>
+          <div class="form-group"><div class="label"><span>下一步</span></div><div class="next-row">已連接：客服回覆確認信</div></div>`
+      },
+      confirm: {
+        title: "客服回覆確認信",
+        type: "confirm",
+        body: `
+          <div class="form-group"><div class="label"><span>節點名稱</span><span>必填</span></div><input class="field" value="客服回覆確認信"></div>
+          <div class="form-group"><div class="label"><span>確認內容</span><span>AI 草稿</span></div><textarea class="field">請審核 AI 產生的客服回覆，確認語氣、資訊與是否可送出。</textarea></div>
+          <div class="form-group"><div class="label"><span>審核角色</span><span>TS 權限</span></div><select class="field"><option>客服主管</option><option>專案負責人</option><option>行銷主管</option></select><p class="helper">使用 TS 既有角色、權限與簽核紀錄，不需另外在外部工具設定。</p></div>
+          <div class="form-group"><div class="label"><span>下一步</span></div><div class="next-list"><div class="next-row">成功：選擇下一個節點</div><div class="next-row">失敗：選擇下一個節點</div></div></div>`
+      },
+      chat: {
+        title: "客服類簽核",
+        type: "chat",
+        body: `
+          <div class="form-group"><div class="label"><span>TS 模組</span></div><select class="field"><option>TS Chat</option><option>通知中心</option><option>任務管理</option></select></div>
+          <div class="form-group"><div class="label"><span>發送對象</span></div><input class="field" value="客服主管群組"></div>
+          <div class="form-group"><div class="label"><span>訊息內容</span></div><textarea class="field">請確認此封客服回覆是否可送出。</textarea></div>`
+      },
+      format: {
+        title: "簽核結果",
+        type: "format",
+        body: `
+          <div class="form-group"><div class="label"><span>處理方式</span></div><select class="field"><option>格式化資料</option><option>合併欄位</option><option>變數聚合</option></select></div>
+          <div class="form-group"><div class="label"><span>輸出欄位</span></div><textarea class="field">{ status, reviewer, comment, approved_at }</textarea></div>`
+      },
+      api: {
+        title: "後勤管理簽核",
+        type: "api",
+        body: `
+          <div class="form-group"><div class="label"><span>方法</span></div><select class="field"><option>POST</option><option>GET</option><option>PUT</option></select></div>
+          <div class="form-group"><div class="label"><span>URL</span></div><input class="field" value="https://workflow-dev.scfg.io/public/rpa-test"></div>
+          <div class="form-group"><div class="label"><span>Headers</span></div><textarea class="field">{ "Content-Type": "application/json" }</textarea></div>`
+      },
+      loop: {
+        title: "逐筆處理通知",
+        type: "loop",
+        body: `
+          <div class="form-group"><div class="label"><span>輸入清單</span><span>Array</span></div><input class="field" value="{{ output.review_items }}"></div>
+          <div class="form-group"><div class="label"><span>執行模式</span></div><select class="field"><option>逐筆執行</option><option>並行執行</option></select></div>
+          <div class="form-group"><div class="label"><span>錯誤處理</span></div><select class="field"><option>停止流程</option><option>略過該筆</option><option>重試後停止</option></select></div>`
+      }
+    };
+
+    const startMethodSettings = {
+      manual: {
+        title: "手動啟動",
+        type: "start",
+        nodeTitle: "手動啟動",
+        nodeDesc: "起始與觸發",
+        body: `
+          <div class="form-group"><div class="label"><span>啟動方式</span></div><select class="field"><option>手動測試運行</option><option>透過 API 執行</option></select></div>
+          <div class="form-group"><div class="label"><span>輸入參數</span><span>選填</span></div><textarea class="field" placeholder="例如 customer_id, message, source"></textarea><p class="helper">可先略過，後續新增節點時再補需要的變數。</p></div>
+          <div class="form-group"><div class="label"><span>下一步</span></div><div class="next-row">選擇下一個節點</div></div>`
+      },
+      schedule: {
+        title: "排程觸發",
+        type: "start",
+        nodeTitle: "排程觸發",
+        nodeDesc: "依固定時間啟動",
+        body: `
+          <div class="form-group"><div class="label"><span>排程頻率</span></div><select class="field"><option>每天</option><option>每週</option><option>每月</option><option>自訂 Cron</option></select></div>
+          <div class="form-group"><div class="label"><span>開始時間</span></div><input class="field" value="09:00"></div>
+          <div class="form-group"><div class="label"><span>下一步</span></div><div class="next-row">選擇下一個節點</div></div>`
+      },
+      webhook: {
+        title: "Webhook / API",
+        type: "api",
+        nodeTitle: "Webhook / API",
+        nodeDesc: "接收外部請求",
+        body: `
+          <div class="form-group"><div class="label"><span>Webhook URL</span></div><input class="field" value="https://teamsync.io/workflows/webhook/..."></div>
+          <div class="form-group"><div class="label"><span>驗證方式</span></div><select class="field"><option>Token</option><option>Header Secret</option><option>不驗證</option></select></div>
+          <div class="form-group"><div class="label"><span>下一步</span></div><div class="next-row">選擇下一個節點</div></div>`
+      },
+      "ts-event": {
+        title: "TS 事件觸發",
+        type: "chat",
+        nodeTitle: "TS 事件觸發",
+        nodeDesc: "由 TS 模組事件啟動",
+        body: `
+          <div class="form-group"><div class="label"><span>事件來源</span></div><select class="field"><option>TS Chat 收到訊息</option><option>素材生成完成</option><option>審核任務送出</option><option>任務狀態變更</option></select></div>
+          <div class="form-group"><div class="label"><span>條件</span><span>選填</span></div><textarea class="field" placeholder="例如指定專案、標籤、負責角色"></textarea><p class="helper">串接 TS 既有模組事件，不需在外部工具重建權限或角色。</p></div>
+          <div class="form-group"><div class="label"><span>下一步</span></div><div class="next-row">選擇下一個節點</div></div>`
+      }
+    };
+
+    const pickerSettings = {
+      schedule: { title: "排程觸發", type: "start", body: `<div class="form-group"><div class="label"><span>排程</span></div><select class="field"><option>每天</option><option>每週</option><option>自訂 Cron</option></select></div><div class="form-group"><div class="label"><span>開始時間</span></div><input class="field" value="09:00"></div>` },
+      webhook: { title: "Webhook 觸發", type: "api", body: `<div class="form-group"><div class="label"><span>Webhook URL</span></div><input class="field" value="https://teamsync.io/workflows/webhook/..."></div><div class="form-group"><div class="label"><span>驗證方式</span></div><select class="field"><option>Token</option><option>Header Secret</option></select></div>` },
+      agent: { title: "AI Agent", type: "agent", body: `<div class="form-group"><div class="label"><span>任務描述</span></div><textarea class="field">請根據輸入內容判斷下一步處理方式。</textarea></div><div class="form-group"><div class="label"><span>可用工具</span></div><div class="next-row">TS Chat、素材生成、審核流程</div></div>` },
+      llm: { title: "文字生成", type: "agent", body: `<div class="form-group"><div class="label"><span>提示詞</span></div><textarea class="field">根據客戶訊息產生客服回覆草稿。</textarea></div><div class="form-group"><div class="label"><span>輸出格式</span></div><select class="field"><option>純文字</option><option>JSON</option></select></div>` },
+      condition: { title: "條件判斷", type: "condition", body: `<div class="form-group"><div class="label"><span>IF 條件</span></div><input class="field" value="{{ approval.status }} 等於 通過"></div><div class="form-group"><div class="label"><span>下一步</span></div><div class="next-list"><div class="next-row">符合條件：選擇節點</div><div class="next-row">否則：選擇節點</div></div></div>` },
+      switch: { title: "多路分支", type: "condition", body: `<div class="form-group"><div class="label"><span>分支規則</span></div><textarea class="field">VIP 客戶 → 專人處理\n一般客戶 → AI 回覆\n其他 → 人工確認</textarea></div>` },
+      tschat: { title: "發送聊天訊息", type: "chat", body: nodeSettings.chat.body },
+      material: { title: "建立圖文素材", type: "material", body: `<div class="form-group"><div class="label"><span>素材類型</span></div><select class="field"><option>社群貼文</option><option>EDM</option><option>廣告素材</option></select></div><div class="form-group"><div class="label"><span>素材需求</span></div><textarea class="field">依商品資料產出一組推廣圖文。</textarea></div>` },
+      approval: { title: "建立審核任務", type: "approval", body: nodeSettings.confirm.body },
+      data: { title: "資料處理", type: "data", body: nodeSettings.format.body }
+    };
+
+    let currentStartSettings = nodeSettings.start;
+
+    function iconHtml(type) {
+      const [klass, symbol] = iconByType[type] || ["", "ph-node"];
+      return `<span class="icon-tile ${klass}"><svg><use href="#${symbol}"></use></svg></span>`;
+    }
+
+    function showToast(message) {
+      toast.textContent = message;
+      toast.classList.add("show");
+      window.setTimeout(() => toast.classList.remove("show"), 1500);
+    }
+
+    function openEditor() {
+      managementScreen.classList.remove("active");
+      editorScreen.classList.add("active");
+    }
+
+    function openManagement() {
+      editorScreen.classList.remove("active");
+      managementScreen.classList.add("active");
+    }
+
+    function openSettings(data) {
+      drawerTitle.textContent = data.title;
+      drawerIconSlot.innerHTML = iconHtml(data.type);
+      settingsPane.innerHTML = data.body;
+      settingsPane.style.display = "block";
+      runsPane.classList.remove("active");
+      document.querySelectorAll(".setting-tab").forEach(tab => tab.classList.toggle("active", tab.dataset.settingTab === "settings"));
+      settingsDrawer.style.display = "grid";
+    }
+
+    function setStartNode(data) {
+      const startNode = document.querySelector('.node[data-node="start"]');
+      startNode.querySelector(".node-head").innerHTML = `${iconHtml(data.type)}${data.nodeTitle}`;
+      startNode.querySelector(".node-desc").textContent = data.nodeDesc;
+    }
+
+    function resetDemoFlow() {
+      canvasContent.classList.remove("blank-flow");
+      currentStartSettings = nodeSettings.start;
+      workflowTitle.textContent = "客服回覆自動化";
+      setStartNode({ type: "start", nodeTitle: "官網信箱下載", nodeDesc: "起始與觸發" });
+      document.querySelectorAll(".node").forEach(item => item.classList.remove("selected"));
+      document.querySelector('.node[data-node="confirm"]').classList.add("selected");
+      openEditor();
+      openSettings(nodeSettings.confirm);
+    }
+
+    function openCreateModal() {
+      createMenu.classList.remove("show");
+      createWorkflowModal.classList.add("show");
+      createWorkflowModal.setAttribute("aria-hidden", "false");
+      document.getElementById("newWorkflowName").focus();
+    }
+
+    function closeCreateModal() {
+      createWorkflowModal.classList.remove("show");
+      createWorkflowModal.setAttribute("aria-hidden", "true");
+    }
+
+    function createBlankWorkflow() {
+      const nameValue = document.getElementById("newWorkflowName").value.trim();
+      const selectedMethod = document.querySelector(".start-option.selected")?.dataset.startMethod || "manual";
+      const startData = startMethodSettings[selectedMethod];
+      currentStartSettings = startData;
+      workflowTitle.textContent = nameValue || "未命名工作流";
+      canvasContent.classList.add("blank-flow");
+      document.querySelectorAll(".node").forEach(item => item.classList.remove("selected"));
+      document.querySelector('.node[data-node="start"]').classList.add("selected");
+      setStartNode(startData);
+      closeCreateModal();
+      openEditor();
+      openSettings(startData);
+      showToast("已建立工作流草稿");
+    }
+
+    document.querySelectorAll("[data-open-editor]").forEach(item => {
+      item.addEventListener("click", resetDemoFlow);
+    });
+
+    document.getElementById("backHome").addEventListener("click", openManagement);
+
+    document.querySelectorAll(".subtab").forEach(tab => {
+      tab.addEventListener("click", () => {
+        document.querySelectorAll(".subtab").forEach(item => item.classList.remove("active"));
+        document.querySelectorAll(".tab-content").forEach(item => item.classList.remove("active"));
+        tab.classList.add("active");
+        document.getElementById(tab.dataset.tab).classList.add("active");
+      });
+    });
+
+    document.querySelectorAll("#createWorkflow, #toggleCreateMenu").forEach(button => {
+      button.addEventListener("click", event => {
+        event.stopPropagation();
+        createMenu.classList.toggle("show");
+      });
+    });
+
+    document.getElementById("createBlank").addEventListener("click", event => {
+      event.stopPropagation();
+      openCreateModal();
+    });
+
+    document.getElementById("createFromTemplate").addEventListener("click", () => {
+      document.querySelector('.subtab[data-tab="templates"]').click();
+      createMenu.classList.remove("show");
+      showToast("已切換到推薦範本");
+    });
+
+    document.querySelectorAll("#closeCreateModal, #cancelCreateWorkflow").forEach(button => {
+      button.addEventListener("click", closeCreateModal);
+    });
+
+    document.getElementById("confirmCreateWorkflow").addEventListener("click", createBlankWorkflow);
+
+    document.querySelectorAll(".start-option").forEach(option => {
+      option.addEventListener("click", () => {
+        document.querySelectorAll(".start-option").forEach(item => {
+          item.classList.remove("selected");
+          item.setAttribute("aria-checked", "false");
+        });
+        option.classList.add("selected");
+        option.setAttribute("aria-checked", "true");
+      });
+    });
+
+    createWorkflowModal.addEventListener("click", event => {
+      if (event.target === createWorkflowModal) closeCreateModal();
+    });
+
+    document.querySelectorAll("#templates .workflow-card .button").forEach(button => {
+      button.addEventListener("click", event => {
+        event.stopPropagation();
+        resetDemoFlow();
+        showToast("已套用範本建立工作流");
+      });
+    });
+
+    function showPicker() {
+      nodePicker.classList.add("show");
+    }
+
+    document.querySelectorAll("[data-open-picker], #openPickerFromToolbar").forEach(button => {
+      button.addEventListener("click", event => {
+        event.stopPropagation();
+        showPicker();
+      });
+    });
+
+    document.getElementById("closePicker").addEventListener("click", () => nodePicker.classList.remove("show"));
+
+    document.querySelectorAll(".picker-item").forEach(item => {
+      item.addEventListener("click", () => {
+        document.querySelectorAll(".picker-item").forEach(row => row.classList.remove("selected"));
+        item.classList.add("selected");
+        nodePicker.classList.remove("show");
+        const selected = pickerSettings[item.dataset.pick] || pickerSettings.condition;
+        openSettings(selected);
+        showToast("已選擇節點類型，請在右側設定細節");
+      });
+    });
+
+    document.querySelectorAll(".node").forEach(node => {
+      node.addEventListener("click", event => {
+        if (event.target.closest("button")) return;
+        document.querySelectorAll(".node").forEach(item => item.classList.remove("selected"));
+        node.classList.add("selected");
+        openSettings(node.dataset.node === "start" ? currentStartSettings : nodeSettings[node.dataset.node]);
+      });
+    });
+
+    document.querySelectorAll(".setting-tab").forEach(tab => {
+      tab.addEventListener("click", () => {
+        document.querySelectorAll(".setting-tab").forEach(item => item.classList.remove("active"));
+        tab.classList.add("active");
+        const isRuns = tab.dataset.settingTab === "runs";
+        settingsPane.style.display = isRuns ? "none" : "block";
+        runsPane.classList.toggle("active", isRuns);
+      });
+    });
+
+    document.getElementById("closeDrawer").addEventListener("click", () => {
+      settingsDrawer.style.display = "none";
+    });
+
+    document.getElementById("saveNode").addEventListener("click", () => showToast("節點設定已套用"));
+    document.getElementById("autoLayout").addEventListener("click", () => showToast("已重新排版畫布"));
+    document.getElementById("fitCanvas").addEventListener("click", () => showToast("已調整到符合畫面"));
+
+    document.getElementById("collapseSidebar").addEventListener("click", () => editorLayout.classList.add("sidebar-collapsed"));
+    document.getElementById("expandSidebar").addEventListener("click", () => editorLayout.classList.remove("sidebar-collapsed"));
+
+    document.getElementById("logsDock").addEventListener("click", event => {
+      if (event.target.closest(".logs-table")) return;
+      const logsDock = document.getElementById("logsDock");
+      logsDock.classList.toggle("expanded");
+      const expanded = logsDock.classList.contains("expanded");
+      document.getElementById("logsHint").textContent = expanded ? "點擊收合" : "點擊展開";
+      document.getElementById("toggleLogs").setAttribute("aria-label", expanded ? "收合執行紀錄" : "展開執行紀錄");
+    });
+
+    document.querySelector(".drawer-head").addEventListener("pointerdown", event => {
+      if (event.target.closest("button")) return;
+      const drawerRect = settingsDrawer.getBoundingClientRect();
+      const canvasRect = canvasArea.getBoundingClientRect();
+      const offsetX = event.clientX - drawerRect.left;
+      const offsetY = event.clientY - drawerRect.top;
+
+      settingsDrawer.setPointerCapture(event.pointerId);
+      settingsDrawer.style.right = "auto";
+      settingsDrawer.style.bottom = "auto";
+      settingsDrawer.style.left = `${drawerRect.left - canvasRect.left}px`;
+      settingsDrawer.style.top = `${drawerRect.top - canvasRect.top}px`;
+
+      function moveDrawer(moveEvent) {
+        const maxLeft = canvasRect.width - settingsDrawer.offsetWidth - 12;
+        const maxTop = canvasRect.height - settingsDrawer.offsetHeight - 12;
+        const nextLeft = Math.max(12, Math.min(maxLeft, moveEvent.clientX - canvasRect.left - offsetX));
+        const nextTop = Math.max(12, Math.min(maxTop, moveEvent.clientY - canvasRect.top - offsetY));
+        settingsDrawer.style.left = `${nextLeft}px`;
+        settingsDrawer.style.top = `${nextTop}px`;
+      }
+
+      function stopDrag(upEvent) {
+        settingsDrawer.releasePointerCapture(upEvent.pointerId);
+        window.removeEventListener("pointermove", moveDrawer);
+        window.removeEventListener("pointerup", stopDrag);
+      }
+
+      window.addEventListener("pointermove", moveDrawer);
+      window.addEventListener("pointerup", stopDrag);
+    });
+
+    document.addEventListener("click", event => {
+      if (!event.target.closest(".create-menu-wrap")) {
+        createMenu.classList.remove("show");
+      }
+      if (!event.target.closest(".node-picker") && !event.target.closest("[data-open-picker]") && !event.target.closest("#openPickerFromToolbar")) {
+        nodePicker.classList.remove("show");
+      }
+      if (
+        editorScreen.classList.contains("active") &&
+        !event.target.closest("#settingsDrawer") &&
+        !event.target.closest(".node") &&
+        !event.target.closest(".node-picker") &&
+        !event.target.closest("[data-open-picker]") &&
+        !event.target.closest(".editorbar") &&
+        !event.target.closest(".floating-bar") &&
+        !event.target.closest("#logsDock")
+      ) {
+        settingsDrawer.style.display = "none";
+      }
+    });
+
+    openSettings(nodeSettings.confirm);
+  </script>
+</body>
+</html>

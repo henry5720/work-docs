@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RPA Workflow Demo</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    .node-card { transition: all .15s ease; }
+    .node-card.is-current { box-shadow: 0 0 0 3px rgb(59 130 246 / .5); }
+    .node-card.is-success { background: #ecfdf5; border-color: #10b981; }
+    .node-card.is-failed  { background: #fef2f2; border-color: #ef4444; }
+    .node-card.is-running { background: #eff6ff; border-color: #3b82f6; }
+    .edge-path { stroke: #94a3b8; stroke-width: 2; fill: none; }
+    .edge-label { font-size: 11px; fill: #475569; }
+    pre.json { font-size: 12px; line-height: 1.4; white-space: pre-wrap; word-break: break-all; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen">
+
+<div class="max-w-7xl mx-auto p-4 space-y-4">
+
+  <!-- Header -->
+  <header class="flex items-center justify-between bg-white rounded-xl p-4 shadow-sm">
+    <h1 class="text-xl font-bold">RPA Workflow Demo</h1>
+    <div class="flex gap-2 items-center">
+      <label class="text-sm text-slate-600">Backend</label>
+      <input id="baseUrl" class="border rounded px-2 py-1 text-sm w-64" value="http://localhost:8000" />
+      <button id="btnPing" class="px-3 py-1 text-sm rounded bg-slate-200 hover:bg-slate-300">Ping</button>
+      <span id="pingStatus" class="text-sm"></span>
+    </div>
+  </header>
+
+  <!-- Login -->
+  <section id="loginSection" class="bg-white rounded-xl p-4 shadow-sm space-y-2">
+    <h2 class="font-semibold">1. 登入 <span class="text-xs text-slate-500 font-normal">(打 api.scfg.io/public/auth/signin)</span></h2>
+    <div class="flex gap-2 items-center flex-wrap">
+      <input id="loginUser" placeholder="username" class="border rounded px-2 py-1 text-sm" value="admin" />
+      <input id="loginPass" type="password" placeholder="password" class="border rounded px-2 py-1 text-sm" />
+      <button id="btnLogin" class="px-3 py-1 text-sm rounded bg-blue-600 text-white hover:bg-blue-700">登入</button>
+      <button id="btnLogout" class="px-3 py-1 text-sm rounded bg-slate-200 hover:bg-slate-300 hidden">登出</button>
+      <span id="loginStatus" class="text-sm"></span>
+    </div>
+    <div class="flex gap-2 items-center flex-wrap">
+      <label class="text-xs text-slate-500">client_id</label>
+      <input id="authClientId" class="border rounded px-2 py-1 text-xs w-40" value="string" />
+      <label class="text-xs text-slate-500">client_secret</label>
+      <input id="authClientSecret" type="password" class="border rounded px-2 py-1 text-xs w-48" placeholder="(預設 string)" />
+    </div>
+    <p class="text-xs text-slate-500">用 OAuth2 password grant 打 <code>api.scfg.io</code>,token 存 localStorage。只想用 API Key 跑 workflow 可跳過。</p>
+  </section>
+
+  <!-- Builder (建節點 / Workflow / Edge) -->
+  <section id="builderSection" class="bg-white rounded-xl p-4 shadow-sm space-y-3">
+    <div class="flex items-center justify-between">
+      <h2 class="font-semibold">⚙ Builder (建模板 / Workflow / 節點 / 邊)</h2>
+      <button id="btnToggleBuilder" class="text-xs px-2 py-1 rounded bg-slate-200 hover:bg-slate-300">展開 / 收起</button>
+    </div>
+
+    <div id="builderBody" class="grid grid-cols-1 lg:grid-cols-2 gap-4 hidden">
+
+      <!-- 1. Create NodeContent (template) -->
+      <div class="border rounded p-3 space-y-2">
+        <h3 class="font-semibold text-sm">A. 建 NodeContent 模板</h3>
+        <div class="flex gap-2 items-center flex-wrap">
+          <input id="ncName" placeholder="模板名稱" class="border rounded px-2 py-1 text-sm flex-1 min-w-[120px]" />
+          <select id="ncType" class="border rounded px-2 py-1 text-sm">
+            <option value="start">start</option>
+            <option value="end">end</option>
+            <option value="api_call">api_call</option>
+            <option value="parser">parser</option>
+            <option value="if_else">if_else</option>
+            <option value="switch">switch</option>
+            <option value="loop">loop</option>
+            <option value="manual">manual</option>
+          </select>
+          <button id="btnNcPreset" class="text-xs px-2 py-1 rounded bg-slate-200 hover:bg-slate-300">套用範例 args</button>
+        </div>
+        <input id="ncCompany" placeholder="company_id (選填)" class="border rounded px-2 py-1 text-xs w-full" />
+        <input id="ncDept" placeholder="department_id (選填)" class="border rounded px-2 py-1 text-xs w-full" />
+        <label class="block text-xs text-slate-600">args (JSON)</label>
+        <textarea id="ncArgs" rows="6" class="border rounded px-2 py-1 text-xs font-mono w-full">{}</textarea>
+        <button id="btnCreateNc" class="px-3 py-1 text-sm rounded bg-emerald-600 text-white hover:bg-emerald-700">建立模板</button>
+        <div id="ncStatus" class="text-xs"></div>
+      </div>
+
+      <!-- 2. Create Workflow + add Node -->
+      <div class="border rounded p-3 space-y-2">
+        <h3 class="font-semibold text-sm">B. 建 Workflow + 加節點</h3>
+        <div class="flex gap-2 items-center flex-wrap">
+          <select id="bWorkflowProject" class="border rounded px-2 py-1 text-sm min-w-[150px]">
+            <option value="">-- 選專案 --</option>
+          </select>
+          <input id="bWorkflowName" placeholder="workflow 名稱" class="border rounded px-2 py-1 text-sm flex-1 min-w-[120px]" />
+          <button id="btnCreateWf" class="px-3 py-1 text-sm rounded bg-emerald-600 text-white hover:bg-emerald-700">建 Workflow</button>
+        </div>
+        <div id="wfStatus" class="text-xs"></div>
+
+        <hr class="my-2" />
+        <p class="text-xs text-slate-600 font-semibold">一鍵 demo:</p>
+        <button id="btnSeedDemo" class="w-full px-3 py-2 text-sm rounded bg-fuchsia-600 text-white hover:bg-fuchsia-700">
+          🌱 建「巢狀 Parser + API query」demo workflow
+        </button>
+        <div id="seedStatus" class="text-xs"></div>
+        <button id="btnSeedLoopDemo" class="w-full px-3 py-2 text-sm rounded bg-orange-600 text-white hover:bg-orange-700">
+          🔁 建「for_each loop + API per item」demo workflow
+        </button>
+        <div id="seedLoopStatus" class="text-xs"></div>
+        <button id="btnSeedFullDemo" class="w-full px-3 py-2 text-sm rounded bg-indigo-600 text-white hover:bg-indigo-700">
+          🎯 建「loop + 巢狀 parser + if_else」全特性 demo
+        </button>
+        <div id="seedFullStatus" class="text-xs"></div>
+        <button id="btnSeedWfA" class="w-full px-3 py-2 text-sm rounded bg-cyan-600 text-white hover:bg-cyan-700">
+          🅰 建 Workflow A:訂單批次處理 (switch value + loop + if + manual)
+        </button>
+        <div id="seedWfAStatus" class="text-xs"></div>
+        <button id="btnSeedWfB" class="w-full px-3 py-2 text-sm rounded bg-rose-600 text-white hover:bg-rose-700">
+          🅱 建 Workflow B:履歷篩選 (switch expression + while loop)
+        </button>
+        <div id="seedWfBStatus" class="text-xs"></div>
+
+        <hr class="my-2" />
+        <p class="text-xs text-slate-600">把目前選到的 workflow 加節點 (用上方 dropdown 選 workflow):</p>
+        <div class="flex gap-2 items-center flex-wrap">
+          <select id="ncSelect" class="border rounded px-2 py-1 text-sm flex-1 min-w-[180px]">
+            <option value="">-- 選 NodeContent 模板 --</option>
+          </select>
+          <button id="btnReloadNc" class="text-xs px-2 py-1 rounded bg-slate-200 hover:bg-slate-300">↻</button>
+          <button id="btnAddNode" class="px-3 py-1 text-sm rounded bg-blue-600 text-white hover:bg-blue-700">加進 workflow</button>
+        </div>
+        <div id="addNodeStatus" class="text-xs"></div>
+      </div>
+
+      <!-- 3. Create Edge -->
+      <div class="border rounded p-3 space-y-2 lg:col-span-2">
+        <h3 class="font-semibold text-sm">C. 連邊 (Edge)</h3>
+        <p class="text-xs text-slate-600">先用上方 dropdown 載入 workflow 後,這邊會自動列出目前的節點。</p>
+        <div class="flex gap-2 items-center flex-wrap">
+          <select id="edgeSource" class="border rounded px-2 py-1 text-sm min-w-[180px]">
+            <option value="">-- 來源節點 --</option>
+          </select>
+          <span>→</span>
+          <select id="edgeTarget" class="border rounded px-2 py-1 text-sm min-w-[180px]">
+            <option value="">-- 目標節點 --</option>
+          </select>
+          <select id="edgeType" class="border rounded px-2 py-1 text-sm">
+            <option value="default">default</option>
+            <option value="success">success</option>
+            <option value="failure">failure</option>
+            <option value="condition">condition</option>
+          </select>
+          <input id="edgeLabel" placeholder="label (true/false/approved...)" class="border rounded px-2 py-1 text-sm w-48" />
+          <button id="btnAddEdge" class="px-3 py-1 text-sm rounded bg-blue-600 text-white hover:bg-blue-700">連</button>
+        </div>
+        <div id="addEdgeStatus" class="text-xs"></div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- Workflow picker -->
+  <section class="bg-white rounded-xl p-4 shadow-sm space-y-2">
+    <h2 class="font-semibold">2. 選 Workflow</h2>
+    <div class="flex gap-2 items-center flex-wrap">
+      <select id="projectSelect" class="border rounded px-2 py-1 text-sm min-w-[200px]">
+        <option value="">-- 請先登入並選專案 --</option>
+      </select>
+      <select id="workflowSelect" class="border rounded px-2 py-1 text-sm min-w-[200px]">
+        <option value="">-- 選 workflow --</option>
+      </select>
+      <button id="btnReload" class="px-3 py-1 text-sm rounded bg-slate-200 hover:bg-slate-300">重新整理</button>
+      <span class="text-slate-300">|</span>
+      <label class="text-sm text-slate-600">或直接輸入 ID:</label>
+      <input id="manualWfId" class="border rounded px-2 py-1 text-sm w-72" placeholder="workflow_id" />
+      <button id="btnLoadGraph" class="px-3 py-1 text-sm rounded bg-blue-600 text-white hover:bg-blue-700">載入圖</button>
+    </div>
+  </section>
+
+  <!-- Graph viz + Execute -->
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+
+    <!-- Graph viz -->
+    <section class="lg:col-span-2 bg-white rounded-xl p-4 shadow-sm">
+      <div class="flex items-center justify-between mb-2">
+        <h2 class="font-semibold">3. 工作流圖</h2>
+        <span id="graphMeta" class="text-xs text-slate-500"></span>
+      </div>
+      <div id="graphContainer" class="relative w-full overflow-auto border rounded bg-slate-50" style="min-height:420px;">
+        <div class="absolute inset-0 flex items-center justify-center text-slate-400 text-sm" id="graphPlaceholder">
+          載入 workflow 後會顯示節點圖
+        </div>
+        <svg id="edgeLayer" class="absolute inset-0 pointer-events-none" width="100%" height="100%"></svg>
+        <div id="nodeLayer" class="relative"></div>
+      </div>
+    </section>
+
+    <!-- Execute -->
+    <section class="bg-white rounded-xl p-4 shadow-sm space-y-2">
+      <h2 class="font-semibold">4. 執行</h2>
+      <label class="block text-xs text-slate-600">X-API-Key (workflow 自己的)</label>
+      <input id="apiKey" class="border rounded px-2 py-1 text-sm w-full" placeholder="public 執行需要" />
+      <button id="btnFetchKey" class="px-2 py-1 text-xs rounded bg-slate-200 hover:bg-slate-300">自動取得</button>
+
+      <label class="block text-xs text-slate-600 mt-2">初始輸入 (JSON)</label>
+      <textarea id="initialInput" rows="6" class="border rounded px-2 py-1 text-xs font-mono w-full" placeholder='{ "amount": 2000 }'>{}</textarea>
+
+      <div class="flex gap-2">
+        <button id="btnExecutePublic" class="flex-1 px-3 py-2 text-sm rounded bg-emerald-600 text-white hover:bg-emerald-700">
+          Run (public/API Key)
+        </button>
+        <button id="btnExecutePrivate" class="flex-1 px-3 py-2 text-sm rounded bg-indigo-600 text-white hover:bg-indigo-700">
+          Run (private/JWT)
+        </button>
+      </div>
+
+      <div id="execStatus" class="text-sm mt-2"></div>
+    </section>
+  </div>
+
+  <!-- Logs -->
+  <section class="bg-white rounded-xl p-4 shadow-sm">
+    <div class="flex items-center justify-between mb-2">
+      <h2 class="font-semibold">5. 執行日誌</h2>
+      <div class="flex gap-2 items-center text-xs">
+        <span id="executionIdLabel" class="text-slate-500"></span>
+        <button id="btnRefreshLogs" class="px-2 py-1 rounded bg-slate-200 hover:bg-slate-300">手動刷新</button>
+        <label class="flex items-center gap-1">
+          <input id="autoPoll" type="checkbox" checked /> 自動 polling
+        </label>
+      </div>
+    </div>
+    <div id="logsContainer" class="space-y-2">
+      <div class="text-slate-400 text-sm">尚無執行記錄</div>
+    </div>
+  </section>
+
+  <!-- Manual approval -->
+  <section id="approvalSection" class="bg-amber-50 border-2 border-amber-300 rounded-xl p-4 shadow-sm hidden space-y-2">
+    <h2 class="font-semibold text-amber-900">⚠ 需要人工審核</h2>
+    <div class="text-sm text-amber-800" id="approvalNodeInfo"></div>
+
+    <label class="block text-xs text-amber-900 mt-2">選擇分支 label (manual 多分支時必填)</label>
+    <div class="flex gap-2 flex-wrap" id="approvalLabelButtons"></div>
+
+    <label class="block text-xs text-amber-900 mt-2">output_data (可編輯,會傳給下一個節點)</label>
+    <textarea id="approvalOutput" rows="6" class="border rounded px-2 py-1 text-xs font-mono w-full"></textarea>
+
+    <div class="flex gap-2 items-center">
+      <input id="approvalBy" class="border rounded px-2 py-1 text-sm" placeholder="approved_by (例: admin)" value="demo_user" />
+      <input id="approvalComment" class="border rounded px-2 py-1 text-sm flex-1" placeholder="comment (可選)" />
+      <button id="btnApprove" class="px-3 py-2 text-sm rounded bg-emerald-600 text-white hover:bg-emerald-700">送出審核</button>
+    </div>
+  </section>
+
+</div>
+
+<script src="./app.js"></script>
+</body>
+</html>
