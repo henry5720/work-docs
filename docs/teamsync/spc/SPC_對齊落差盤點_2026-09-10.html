@@ -1,0 +1,802 @@
+<!doctype html>
+<!--
+  SPC 對齊落差盤點
+  盤點日期：2026-09-10
+  前端分支：feat/spc-monitor-contract @ a3ef9cd68（teamsync-frontend）
+  對照來源：~/code/TeamSync-SPC-Server（主管 2026-09-06 交付包）
+  後端：~/code/spc-backend @ 4b548bc / v1.0.4
+  線上版：https://claude.ai/code/artifact/fcb57a49-5678-4c1a-88b0-425f0a3501c8
+  此檔為離線保存版，內容與線上版相同；直接用瀏覽器開啟即可。
+-->
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SPC 對齊落差盤點</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap">
+  <style>
+    :root { color-scheme: light dark; }
+    body { margin: 0; font: 14px system-ui, sans-serif; background: #fdfdfc; }
+    img { max-width: 100%; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+<style>
+  :root {
+    /* 儀表板灰：帶一點藍綠偏，不是純中性灰 */
+    --ground:      #f4f6f6;
+    --surface:     #ffffff;
+    --surface-2:   #eceff0;
+    --line:        #d3dadb;
+    --line-strong: #b3bec0;
+    --ink:         #16211f;
+    --ink-2:       #47565a;
+    --ink-3:       #6f8085;
+    --accent:      #0f6e63;
+    --accent-soft: #d9ebe8;
+    /* SPC 自己的四色狀態語彙：紅嚴重 / 黃注意 / 綠正常 / 灰無資料 */
+    --sev-crit:    #b3261e;
+    --sev-crit-bg: #fbe4e2;
+    --sev-warn:    #8a5a00;
+    --sev-warn-bg: #fbeecf;
+    --sev-ok:      #1c6b3f;
+    --sev-ok-bg:   #dcefe2;
+    --sev-none:    #5d6a6d;
+    --sev-none-bg: #e4e8e9;
+
+    --font-display: "IBM Plex Sans", "Noto Sans TC", system-ui, sans-serif;
+    --font-body: "Noto Sans TC", "IBM Plex Sans", system-ui, sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ground:      #101716;
+      --surface:     #17201f;
+      --surface-2:   #1e2827;
+      --line:        #2d3937;
+      --line-strong: #445250;
+      --ink:         #e6eceb;
+      --ink-2:       #a8b7b5;
+      --ink-3:       #7d8d8b;
+      --accent:      #4cbfae;
+      --accent-soft: #16302d;
+      --sev-crit:    #ff9c92;
+      --sev-crit-bg: #3a1b18;
+      --sev-warn:    #f2c877;
+      --sev-warn-bg: #382a10;
+      --sev-ok:      #7fd3a1;
+      --sev-ok-bg:   #163020;
+      --sev-none:    #9aa8ab;
+      --sev-none-bg: #232d2c;
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --ground:      #101716;
+    --surface:     #17201f;
+    --surface-2:   #1e2827;
+    --line:        #2d3937;
+    --line-strong: #445250;
+    --ink:         #e6eceb;
+    --ink-2:       #a8b7b5;
+    --ink-3:       #7d8d8b;
+    --accent:      #4cbfae;
+    --accent-soft: #16302d;
+    --sev-crit:    #ff9c92;
+    --sev-crit-bg: #3a1b18;
+    --sev-warn:    #f2c877;
+    --sev-warn-bg: #382a10;
+    --sev-ok:      #7fd3a1;
+    --sev-ok-bg:   #163020;
+    --sev-none:    #9aa8ab;
+    --sev-none-bg: #232d2c;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    background: var(--ground);
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 15px;
+    line-height: 1.7;
+    margin: 0;
+  }
+
+  .wrap {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding-inline: 20px;
+    padding-block: 40px 96px;
+  }
+
+  /* ---------- masthead ---------- */
+  .masthead { border-bottom: 2px solid var(--ink); padding-bottom: 20px; margin-bottom: 28px; }
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: 11px; letter-spacing: .14em; text-transform: uppercase;
+    color: var(--accent); margin: 0 0 10px;
+  }
+  h1 {
+    font-family: var(--font-display); font-weight: 700;
+    font-size: clamp(28px, 5vw, 42px); line-height: 1.15;
+    letter-spacing: -.01em; margin: 0 0 12px; text-wrap: balance;
+  }
+  .standfirst { font-size: 16px; color: var(--ink-2); margin: 0; max-width: 62ch; }
+  .meta {
+    display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 18px;
+    font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-3);
+  }
+  .meta b { color: var(--ink-2); font-weight: 500; }
+
+  /* ---------- layout ---------- */
+  .cols { display: grid; grid-template-columns: 200px 1fr; gap: 44px; align-items: start; }
+  @media (max-width: 900px) { .cols { grid-template-columns: 1fr; gap: 28px; } }
+
+  nav.toc { position: sticky; top: 24px; font-size: 13.5px; }
+  @media (max-width: 900px) {
+    nav.toc { position: static; border: 1px solid var(--line); border-radius: 4px; padding: 14px 16px; background: var(--surface); }
+  }
+  nav.toc p {
+    font-family: var(--font-mono); font-size: 10.5px; letter-spacing: .12em;
+    text-transform: uppercase; color: var(--ink-3); margin: 0 0 10px;
+  }
+  nav.toc ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; counter-reset: toc; }
+  nav.toc a {
+    color: var(--ink-2); text-decoration: none; display: block; padding: 3px 0;
+    border-left: 2px solid transparent; padding-left: 10px; margin-left: -12px;
+  }
+  nav.toc a::before {
+    counter-increment: toc; content: counter(toc, decimal-leading-zero) "  ";
+    font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-3);
+  }
+  nav.toc a:hover { color: var(--accent); border-left-color: var(--accent); }
+  nav.toc a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  main { min-width: 0; }
+  section { margin-bottom: 52px; scroll-margin-top: 20px; }
+  h2 {
+    font-family: var(--font-display); font-weight: 600;
+    font-size: 22px; letter-spacing: -.005em; margin: 0 0 6px;
+    padding-bottom: 8px; border-bottom: 1px solid var(--line-strong);
+    text-wrap: balance;
+  }
+  h2 .num { font-family: var(--font-mono); font-size: 12px; color: var(--accent); margin-right: 10px; font-weight: 500; }
+  h3 {
+    font-family: var(--font-display); font-weight: 600; font-size: 16px;
+    margin: 30px 0 8px; color: var(--ink);
+  }
+  .lede { color: var(--ink-2); margin: 14px 0 20px; max-width: 68ch; }
+  p { margin: 0 0 14px; max-width: 68ch; }
+  main ul { margin: 0 0 16px; padding-left: 20px; max-width: 68ch; }
+  main li { margin-bottom: 7px; }
+
+  code, .mono { font-family: var(--font-mono); font-size: .875em; }
+  code {
+    background: var(--surface-2); padding: 1px 5px; border-radius: 3px;
+    color: var(--ink); word-break: break-word;
+  }
+
+  /* ---------- verdict strip ---------- */
+  .verdict { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); margin-bottom: 32px; }
+  .verdict div { background: var(--surface); padding: 14px 16px; }
+  .verdict .n {
+    font-family: var(--font-mono); font-size: 26px; font-weight: 600;
+    line-height: 1.1; font-variant-numeric: tabular-nums; display: block;
+  }
+  .verdict .k { font-size: 12.5px; color: var(--ink-3); margin-top: 4px; display: block; }
+  .verdict .c-crit { color: var(--sev-crit); }
+  .verdict .c-warn { color: var(--sev-warn); }
+  .verdict .c-ok { color: var(--sev-ok); }
+  .verdict .c-acc { color: var(--accent); }
+
+  /* ---------- callouts ---------- */
+  .note {
+    border-left: 3px solid var(--accent); background: var(--accent-soft);
+    padding: 14px 18px; margin: 20px 0; font-size: 14.5px;
+  }
+  .note p { margin: 0 0 8px; max-width: none; }
+  .note p:last-child { margin-bottom: 0; }
+  .note.crit { border-left-color: var(--sev-crit); background: var(--sev-crit-bg); }
+  .note strong { font-weight: 700; }
+
+  /* ---------- tables ---------- */
+  .tw { overflow-x: auto; margin: 16px 0 8px; border: 1px solid var(--line); background: var(--surface); }
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; min-width: 640px; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  thead th {
+    background: var(--surface-2); font-family: var(--font-display); font-weight: 600;
+    font-size: 12px; letter-spacing: .02em; color: var(--ink-2);
+    position: sticky; top: 0; border-bottom: 1px solid var(--line-strong);
+  }
+  tbody tr:last-child td { border-bottom: none; }
+  td.mono, th.mono { font-family: var(--font-mono); font-size: 12px; }
+  .num-cell { font-variant-numeric: tabular-nums; text-align: right; }
+  caption { caption-side: bottom; text-align: left; font-size: 12.5px; color: var(--ink-3); padding: 8px 12px; }
+
+  /* ---------- chips: SPC 自己的四色 ---------- */
+  .chip {
+    display: inline-block; font-family: var(--font-mono); font-size: 11px;
+    font-weight: 500; padding: 1px 7px; border-radius: 2px; white-space: nowrap;
+    letter-spacing: .02em; font-style: normal;
+  }
+  .chip.miss { background: var(--sev-crit-bg); color: var(--sev-crit); }
+  .chip.diff { background: var(--sev-warn-bg); color: var(--sev-warn); }
+  .chip.extra { background: var(--sev-ok-bg); color: var(--sev-ok); }
+  .chip.name { background: var(--sev-none-bg); color: var(--sev-none); }
+  .chip.src { background: var(--accent-soft); color: var(--accent); }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 12.5px; color: var(--ink-3); margin: 10px 0 0; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+
+  /* ---------- source key ---------- */
+  .sources { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin: 18px 0 8px; }
+  .sources article { border: 1px solid var(--line); border-top: 3px solid var(--line-strong); background: var(--surface); padding: 14px 16px; }
+  .sources article.a { border-top-color: var(--accent); }
+  .sources article.b { border-top-color: var(--sev-warn); }
+  .sources article.o { border-top-color: var(--ink-2); }
+  .sources h4 { font-family: var(--font-display); font-size: 14px; margin: 0 0 6px; font-weight: 600; }
+  .sources p { font-size: 13px; color: var(--ink-2); margin: 0; max-width: none; }
+  .sources .path { font-family: var(--font-mono); font-size: 11px; color: var(--ink-3); display: block; margin-top: 8px; word-break: break-all; }
+
+  /* ---------- decisions ---------- */
+  .decision { border: 1px solid var(--line); background: var(--surface); padding: 16px 18px; margin-bottom: 14px; }
+  .decision h4 { font-family: var(--font-display); font-size: 15px; margin: 0 0 8px; font-weight: 600; }
+  .decision h4 .tag {
+    font-family: var(--font-mono); font-size: 10.5px; font-weight: 500;
+    color: var(--accent); border: 1px solid var(--accent); padding: 0 5px;
+    border-radius: 2px; margin-right: 8px; vertical-align: 1px;
+  }
+  .decision p { font-size: 14px; margin: 0 0 8px; max-width: none; }
+  .decision p:last-child { margin-bottom: 0; }
+  .decision .rec { color: var(--ink-2); border-top: 1px dashed var(--line-strong); padding-top: 8px; margin-top: 10px; }
+  .decision .rec b { color: var(--accent); font-family: var(--font-display); }
+
+  footer { border-top: 1px solid var(--line-strong); margin-top: 60px; padding-top: 18px; font-size: 12.5px; color: var(--ink-3); }
+  footer p { max-width: none; }
+</style>
+
+<div class="wrap">
+
+<header class="masthead">
+  <p class="eyebrow">TeamSync SPC · Phase 4 盤點</p>
+  <h1>SPC 對齊落差盤點</h1>
+  <p class="standfirst">
+    把 <code>feat/spc-monitor-contract</code> 的現況，跟主管交付包裡的兩份實作逐頁對過一遍：
+    十四個頁面、七組平行盤點，加上前端契約與 <code>spc-backend</code> 的可行性判定。
+  </p>
+  <div class="meta">
+    <span><b>盤點日期</b> 2026-09-10</span>
+    <span><b>分支</b> feat/spc-monitor-contract @ a3ef9cd68</span>
+    <span><b>對照來源</b> TeamSync-SPC-Server（2026-09-06 交付）</span>
+    <span><b>後端</b> spc-backend @ 4b548bc / v1.0.4</span>
+  </div>
+</header>
+
+<div class="cols">
+
+<nav class="toc" aria-label="目錄">
+  <p>目錄</p>
+  <ol>
+    <li><a href="#verdict">判定</a></li>
+    <li><a href="#sources">三個來源</a></li>
+    <li><a href="#ia">資訊架構</a></li>
+    <li><a href="#pages">逐頁落差</a></li>
+    <li><a href="#contract">契約影響</a></li>
+    <li><a href="#backend">後端可行性</a></li>
+    <li><a href="#defects">我們的缺陷</a></li>
+    <li><a href="#decisions">待決事項</a></li>
+  </ol>
+</nav>
+
+<main>
+
+<!-- ============ 1 ============ -->
+<section id="verdict">
+  <h2><span class="num">01</span>判定</h2>
+
+  <div class="verdict">
+    <div><span class="n c-acc">14</span><span class="k">盤點頁面</span></div>
+    <div><span class="n c-crit">9 / 7</span><span class="k">主管頂層分頁 / 我們</span></div>
+    <div><span class="n c-warn">2</span><span class="k">主管刻意不做後端的頁</span></div>
+    <div><span class="n c-crit">1</span><span class="k">主管沒有、我們做了的頁</span></div>
+    <div><span class="n c-ok">1</span><span class="k">契約寫對的關鍵事（界限）</span></div>
+  </div>
+
+  <p class="lede">
+    結論分三層：<b>資訊架構我們對錯了檔案</b>、<b>兩頁的後端我們憑空發明</b>、
+    <b>界限詞彙這件最危險的事我們做對了</b>。以下每一條都有檔案與行號，可以自己回去核。
+  </p>
+
+  <ul>
+    <li><strong>主管要九個頂層分頁，我們做七個。</strong> 他把 AI-SPC 與品質履歷各自拉成頂層，我們把它們降到子選單。我們的 <code>SPCTabNav.jsx:6-8</code> 註解宣稱「與主管版一致」——那句話對的是他的獨立 demo，不是他實際改 TeamSync 的檔案。</li>
+    <li><strong>管制基準這一頁，主管的 TeamSync 版沒有。</strong> 整棵交付樹裡只有 <code>demo/system/BaselinesWorkspace.jsx</code> 一個檔案提到 baseline。他搬進 TeamSync 時沒搬這頁。</li>
+    <li><strong>匯出報表與使用紀錄，主管刻意不做後端。</strong> 使用紀錄那頁他寫了一條常駐警語：「後端尚無 user audit endpoint，因此不建立虛構的稽核紀錄」；匯出直接呼叫既有的 <code>export/v2</code>。我們的 MSW 卻替這兩頁各發明了一整套後端契約。</li>
+    <li><strong>AI-SPC 不需要 LLM。</strong> 他的後端 MVP 明寫「deterministic rules + supervisor-approved playbooks，不需要 LLM SDK」。成本比原先估的低一個量級。</li>
+    <li><strong>界限詞彙我們寫對了。</strong> 契約的 <code>ucl/cl/lcl</code>（規格）與 <code>*_management</code>（管制）與後端 <code>quant_ccm_chart_limits</code> 完全對得上。ADR 0006 擔心的坑沒有踩到。</li>
+    <li><strong>但界限欄位有一個真的 bug。</strong> 主管指控、我實測成立：單邊公差的整條分支是死碼。細節見第 06 節。</li>
+  </ul>
+</section>
+
+<!-- ============ 2 ============ -->
+<section id="sources">
+  <h2><span class="num">02</span>三個來源</h2>
+  <p class="lede">
+    多數混淆來自一件事：<b>主管的交付包裡有兩份前端</b>，而且它們彼此不一致。
+    分辨這兩份是讀懂整份盤點的前提。
+  </p>
+
+  <div class="sources">
+    <article class="a">
+      <h4>A — 主管改我們 TeamSync 的那份</h4>
+      <p>以我們 repo 為底改出來的 115 個檔。這是他真正想要的東西，優先權最高。</p>
+      <span class="path">TeamSync-AI-SPC-v2-Frontend-Source.zip → modules/spc/pages/</span>
+    </article>
+    <article class="b">
+      <h4>B — 他的獨立 demo app</h4>
+      <p>自帶導覽與運算引擎的離線 SPC 原型，33 檔、12,654 行。資料模型與我們不同。</p>
+      <span class="path">同 zip → modules/spc/demo/system/*Workspace.jsx</span>
+    </article>
+    <article class="o">
+      <h4>我們 — feat/spc-monitor-contract</h4>
+      <p>14 頁 UI ＋ 7 支 MSW 契約（3,788 行、8 份形狀測試）。後端一行未動。</p>
+      <span class="path">frontend/src/app/modules/spc/ ＋ src/mocks/handlers/</span>
+    </article>
+  </div>
+
+  <div class="note crit">
+    <p><strong>計畫文件對錯了檔案。</strong> <code>docs/features/spc-ui-alignment-plan.md</code> 把 B 的
+    <code>workspaceNavigation.ts</code> 定為「IA 的唯一真相」，並據此訂下「不新增頂層 route」這條鐵則，
+    還把 <code>/spc/ai</code>、<code>/spc/traceability</code> 判成 legacy fallback。</p>
+    <p>但 A 的 <code>index.js:228,231</code> 就是用這兩條頂層路徑，
+    <code>components/SPCTabNav.jsx:4-14</code> 也列了九個分頁。<b>那條鐵則的依據不成立。</b></p>
+  </div>
+
+  <p>另外三份文件是主管意圖最直接的表述，都在後端 zip 的 <code>docs/specs/</code>：
+  <code>2026-09-04-spc-gap-analysis-roadmap-zh-TW.md</code>（P0/P1/P2 路線圖）、
+  <code>2026-09-06-ai-spc-backend-mvp.md</code>、
+  <code>2026-09-06-spc-statistical-audit-zh-TW.md</code>。</p>
+</section>
+
+<!-- ============ 3 ============ -->
+<section id="ia">
+  <h2><span class="num">03</span>資訊架構</h2>
+
+  <h3>頂層分頁</h3>
+  <div class="tw">
+    <table>
+      <caption>來源：A <code>components/SPCTabNav.jsx:4-14</code> ／ 我們 <code>components/SPCTabNav.jsx:10-18</code></caption>
+      <thead><tr><th style="width:34%">主管版 A（九個）</th><th style="width:34%">我們（七個）</th><th>落差</th></tr></thead>
+      <tbody>
+        <tr><td>監控畫面 <span class="mono">/spc/monitor</span></td><td>同</td><td><span class="chip extra">一致</span></td></tr>
+        <tr><td>辭庫管理 <span class="mono">/spc/dictionary</span></td><td>同</td><td><span class="chip extra">一致</span></td></tr>
+        <tr><td>計畫列表 <span class="mono">/spc/files</span></td><td>同</td><td><span class="chip extra">一致</span></td></tr>
+        <tr><td>分析工具 <span class="mono">/spc/analysis</span></td><td>同，但多一層 <span class="mono">/measurement</span></td><td><span class="chip name">多一層</span></td></tr>
+        <tr><td><b>AI-SPC</b> <span class="mono">/spc/ai</span></td><td>降為 <span class="mono">/spc/analysis/ai</span></td><td><span class="chip miss">層級不同</span></td></tr>
+        <tr><td><b>品質履歷</b> <span class="mono">/spc/traceability</span></td><td>降為 <span class="mono">/spc/files/traceability</span></td><td><span class="chip miss">層級不同</span></td></tr>
+        <tr><td>匯出報表 <span class="mono">/spc/export</span></td><td>同</td><td><span class="chip extra">一致</span></td></tr>
+        <tr><td>異常總表 <span class="mono">/spc/exceptions</span></td><td>同</td><td><span class="chip extra">一致</span></td></tr>
+        <tr><td>使用紀錄總表 <span class="mono">/spc/usage</span></td><td>同</td><td><span class="chip extra">一致</span></td></tr>
+        <tr><td>首頁 redirect → <b>monitor</b></td><td>redirect → <b>dictionary</b></td><td><span class="chip diff">行為不同</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>兩頁位置：A 與 B 自己互相矛盾</h3>
+  <div class="tw">
+    <table>
+      <thead><tr><th style="width:22%">頁面</th><th style="width:26%">主管版 A</th><th style="width:26%">主管版 B</th><th>我們</th></tr></thead>
+      <tbody>
+        <tr><td>計數型 p／np／c／u</td><td class="mono">/spc/files/count-value</td><td class="mono">/spc/analysis/attribute</td><td class="mono">/spc/analysis/attribute（同 B）</td></tr>
+        <tr><td>跨計畫比較</td><td class="mono">/spc/files/merged</td><td class="mono">/spc/analysis/compare</td><td class="mono">/spc/analysis/compare（同 B）</td></tr>
+        <tr><td>管制基準</td><td><b>不存在</b></td><td class="mono">/spc/analysis/baselines</td><td class="mono">/spc/analysis/baselines（同 B）</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>這三頁的位置差異<b>不是我們自己改的</b>，是主管兩份東西自己不一致。要跟他討論時這點要先說清楚。</p>
+</section>
+
+<!-- ============ 4 ============ -->
+<section id="pages">
+  <h2><span class="num">04</span>逐頁落差</h2>
+  <p class="lede">
+    每頁只列會改變決策的差異，純視覺與文案差異已略去。
+  </p>
+  <div class="legend">
+    <span><i class="chip miss">我們缺</i></span>
+    <span><i class="chip extra">我們多</i></span>
+    <span><i class="chip diff">行為不同</i></span>
+    <span><i class="chip name">名稱不同</i></span>
+    <span><i class="chip src">A</i> 他改 TeamSync 的版本</span>
+    <span><i class="chip src">B</i> 他的獨立 demo</span>
+  </div>
+
+  <h3>監控畫面</h3>
+  <div class="tw">
+    <table>
+      <thead><tr><th style="width:22%">項目</th><th style="width:39%">主管預期</th><th style="width:29%">我們</th><th>類型</th></tr></thead>
+      <tbody>
+        <tr><td>篩選</td><td><span class="chip src">A</span> 六個 server-side 篩選：搜尋、站別、狀態、Cpk 門檻、資料逾時判定、異常統計視窗（<span class="mono">MonitoringFilters.jsx:46-106</span>）</td><td>圖牆只有前端過濾；hook 連 <code>status</code> 都沒送</td><td><span class="chip diff">行為</span></td></tr>
+        <tr><td>資料抓取</td><td><span class="chip src">A</span> 四支獨立 query，各自 Skeleton 與「重新載入」</td><td>三支綁在一個 <code>Promise.all</code>，任一慢就整頁 Spin、任一掛就整頁錯（<span class="mono">useSPCMonitoringData.js:19-30</span>）</td><td><span class="chip diff">行為</span></td></tr>
+        <tr><td>自動更新</td><td><span class="chip src">A</span> 30 秒恆開；另有 SSE <code>/monitoring/stream</code></td><td><code>?auto=1</code> 開關、10 秒、預設關</td><td><span class="chip diff">行為</span></td></tr>
+        <tr><td>卡片欄位</td><td><span class="chip src">A</span> 最新平均值、料號批號、能力樣本數、能力信心 tag、待確認筆數、reasons 前兩條、資料接收時間、設備</td><td>都缺——<b>但契約大多已經回了這些欄位</b>，只是畫面沒用</td><td><span class="chip miss">缺</span></td></tr>
+        <tr><td>能力信心</td><td><span class="chip src">A</span> 四級：<code>not_available / insufficient / preliminary / qualified</code>，門檻 &lt;25 / 25–49 / ≥50 組</td><td>三級，無 <code>insufficient</code>，門檻是亂數湊的（<span class="mono">spcMonitoring.js:200</span>）</td><td><span class="chip miss">缺</span></td></tr>
+        <tr><td>矩陣分頁</td><td><span class="chip src">A</span> 分頁 12/24/48/96，offset 越界自動回捲</td><td>一次全渲染，<code>limit=50&amp;offset=0</code> 寫死</td><td><span class="chip miss">缺</span></td></tr>
+        <tr><td>圖上判異點</td><td><span class="chip src">B</span> 超界點畫成放大紅點</td><td>不標點——<b>契約已回 <code>out_of_control</code>／<code>ooc_sample_ids</code></b>，畫面沒用</td><td><span class="chip miss">缺</span></td></tr>
+        <tr><td>TV 模式</td><td><span class="chip src">A</span> 獨立 route <code>/spc/monitor/tv</code>，隱藏篩選、加大欄數</td><td><code>?tv=1</code> + portal；不隱藏篩選、不改欄數，更新鈕在 TV 下看不到</td><td><span class="chip diff">行為</span></td></tr>
+        <tr><td>匯出</td><td><span class="chip src">B</span> 監控清單 CSV，11 欄</td><td>無</td><td><span class="chip miss">缺</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>異常總表</h3>
+  <p>我們貼的是 B 的骨架（線性狀態機、四段 CAPA、列表＋看板）。A 是另一套：<b>alert 與 case 兩層資料、非線性狀態機、雙權限、十三個可編輯欄位、結構化變更歷程、全篩選寫進 URL</b>。而且 <b>A 沒有看板</b>。</p>
+  <div class="tw">
+    <table>
+      <thead><tr><th style="width:22%">項目</th><th style="width:39%">主管預期</th><th style="width:29%">我們</th><th>類型</th></tr></thead>
+      <tbody>
+        <tr><td>資源分層</td><td><span class="chip src">A</span> alert 為主體，case 掛在 <code>alert.case</code> 底下；路由鍵是 <code>alert_id</code></td><td>扁平單層，路由鍵 <code>case_id</code></td><td><span class="chip diff">行為</span></td></tr>
+        <tr><td>狀態轉換</td><td><span class="chip src">A</span> 非線性：open 可直達任一狀態、contained／resolved 可回退、<b>closed 可重開</b></td><td>線性單向，只能走下一階</td><td><span class="chip miss">缺</span></td></tr>
+        <tr><td>轉換權限</td><td><span class="chip src">A</span> <code>alert.manage</code> 全開；<code>alert.acknowledge</code> 只到 contained</td><td><b>完全沒有權限判斷</b>，誰都能結案</td><td><span class="chip miss">缺</span></td></tr>
+        <tr><td>訊號欄位</td><td><span class="chip src">A</span> <code>alert_type</code>／<code>rule_number</code>／<code>signal_description</code>／<code>actual_value</code>／<code>limit_value</code>／<code>direction</code></td><td>只有一個 <code>rule</code> 字串</td><td><span class="chip miss">缺</span></td></tr>
+        <tr><td>規格超規案件</td><td><span class="chip src">B</span> <code>rule: 0</code> 獨立案件，severity 固定 critical，與管制圖 OOC 分開建案</td><td>無此類型（主管的統計治理原則也明寫「OOC 與 OOS 必須分開」）</td><td><span class="chip miss">缺</span></td></tr>
+        <tr><td>CAPA 欄位</td><td><span class="chip src">A</span> 圍堵／矯正／<b>預防</b>三個獨立欄，另有 <code>due_at</code>／<code>hold_reference</code>／<code>task_reference</code>／一次性 <code>note</code></td><td>矯正與預防合併成一欄，其餘四個缺</td><td><span class="chip miss">缺</span></td></tr>
+        <tr><td>變更歷程</td><td><span class="chip src">A</span> 結構化 <code>changes: {欄位: {from, to}}</code>，前端做中文化與 before→after 排版</td><td>後端拼成一行英文字串塞進 note</td><td><span class="chip diff">行為</span></td></tr>
+        <tr><td>並行編輯</td><td><span class="chip src">A</span> 比對 <code>updated_at</code>，未編輯欄位同步、已編輯欄位保留並提示</td><td>無；case 連 <code>created_at</code>／<code>updated_at</code> 都沒有</td><td><span class="chip miss">缺</span></td></tr>
+        <tr><td>篩選與深連結</td><td><span class="chip src">A</span> 全部寫進 URL searchParams，含 <code>alertId</code>；另有訊號類型、負責人、日期範圍</td><td>全部 <code>useState</code>，重整就沒了</td><td><span class="chip miss">缺</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>匯出報表 · 使用紀錄</h3>
+  <div class="note crit">
+    <p><strong>這兩頁主管刻意不做後端，我們卻各發明了一套契約。</strong></p>
+    <p>使用紀錄 <span class="mono">SPCUsageTab.jsx:59-61</span>：「後端尚無 user audit endpoint，因此不建立虛構的登入或 CRUD 稽核紀錄。」
+    畫面上還常駐 warning：「操作稽核仍需後端契約」。他改成聚合既有的計畫與監控 API。</p>
+    <p>匯出報表 <span class="mono">SPCExportTab.jsx:62,270-275</span>：直接呼叫既有的 <code>export/v2</code> 拿 xlsx，報表清單只活在瀏覽器分頁裡，明說沒有伺服器歷程。</p>
+    <p>我們的 <code>spcOperations.js</code> 則發明了 <code>/reports</code>（落地、保留 30 份、產生者、保存狀態）與
+    <code>/journal</code>（清單、統計、政策、備份、還原）共 13 支端點。</p>
+  </div>
+
+  <h3>AI-SPC</h3>
+  <div class="tw">
+    <table>
+      <thead><tr><th style="width:22%">項目</th><th style="width:39%">主管預期</th><th style="width:29%">我們</th><th>類型</th></tr></thead>
+      <tbody>
+        <tr><td>有沒有接模型</td><td><span class="chip src">A</span> 沒有。後端 MVP 明寫「不需要 LLM SDK」，<code>risk_score</code>／<code>probability</code>／<code>weight</code> 一律回 null 並在畫面標「後端尚未提供」</td><td>也沒接，契約檔頭寫「刻意不讓模型自己下結論」</td><td><span class="chip extra">一致</span></td></tr>
+        <tr><td>版面</td><td><span class="chip src">A</span> 三欄工作台（清單｜詳情｜覆核），分頁為 診斷／學習／治理</td><td>表格在上詳情在下，分頁為 分析／流程／稽核（同 B）</td><td><span class="chip diff">行為</span></td></tr>
+        <tr><td>證據</td><td><span class="chip src">A</span> 物件陣列 <code>{type,title,detail,source,weight}</code>，逐筆卡片＋來源＋權重%</td><td>純字串陣列</td><td><span class="chip diff">行為</span></td></tr>
+        <tr><td>候選根因</td><td><span class="chip src">A</span> 帶 <code>probability</code>（排序條）與 <code>evidence_ids</code>（連回證據）與逐條驗證步驟</td><td>只有 <code>{cause, reason, verification}</code>，無機率無排序</td><td><span class="chip miss">缺</span></td></tr>
+        <tr><td>建議處置</td><td><span class="chip src">A</span> 結構化：優先級、分類、負責角色、時限、<b>是否需人工核准</b></td><td>純字串陣列</td><td><span class="chip miss">缺</span></td></tr>
+        <tr><td>Playbook 學習指標</td><td><span class="chip src">A</span> 學習樣本數／接受率／最低信心門檻／保護規則；且明白區分「比對命中次數」與「學習樣本數」</td><td>只有 <code>use_count</code></td><td><span class="chip miss">缺</span></td></tr>
+        <tr><td>自動化政策</td><td><span class="chip src">A</span> 執行模式（Shadow／Assisted／Automatic）、信心門檻、八顆政策開關、Kill switch、案件自動化資格矩陣</td><td>整塊不存在</td><td><span class="chip miss">缺</span></td></tr>
+        <tr><td>權限</td><td><span class="chip src">A</span> <code>can_review</code>／<code>can_view_audit</code>，無權限時全表單 disable</td><td>三個檔案都沒 import <code>useSPCPermissions</code></td><td><span class="chip miss">缺</span></td></tr>
+        <tr><td>趨勢圖</td><td><span class="chip src">A</span> SVG 折線＋管制界限三條參考線＋能力四格（Cp/Cpk/Pp/Ppk）</td><td>無趨勢圖；能力只有 Cpk</td><td><span class="chip miss">缺</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>管制基準</h3>
+  <p><b>主管的 TeamSync 版沒有這一頁</b>，只能對他的 demo。以下「主管預期」全部來自 B。</p>
+  <div class="tw">
+    <table>
+      <thead><tr><th style="width:22%">項目</th><th style="width:39%">主管預期（B）</th><th style="width:29%">我們</th><th>類型</th></tr></thead>
+      <tbody>
+        <tr><td>狀態機</td><td>draft → <b>submitted</b> → approved → active → retired</td><td>draft → approved → active → retired，另有 <b>voided</b></td><td><span class="chip diff">行為</span></td></tr>
+        <tr><td>人為終止</td><td>一律走 <code>retired</code>，沒有 voided 這個狀態</td><td>另開 <code>voided</code>；<code>retired</code> 只由自動接替產生</td><td><span class="chip diff">行為</span></td></tr>
+        <tr><td>建立門檻</td><td><b>硬性 ≥25 組有效樣本</b>，engine 直接 throw</td><td>只擋「一組都沒有」</td><td><span class="chip miss">缺</span></td></tr>
+        <tr><td>變異為零檢查</td><td>σ_within 必須 &gt;0 且界限為有限數，否則拒絕建立</td><td>無</td><td><span class="chip miss">缺</span></td></tr>
+        <tr><td>推進前重驗</td><td>核准／啟用前重算統計並比對，樣本被作廢就拒絕</td><td>無——目前可以核准一個訓練樣本已被作廢的基準</td><td><span class="chip miss">缺</span></td></tr>
+        <tr><td>次圖界限</td><td><code>statistics.secondary</code> 連 R 圖／S 圖界限一起凍</td><td>只凍主圖</td><td><span class="chip miss">缺</span></td></tr>
+        <tr><td>能力指標凍不凍</td><td><b>B 自己矛盾</b>：資料層凍了 cp/cpk/pp/ppk，呈現層卻寫「能力指標依本次篩選資料重算」</td><td>資料層就不凍，並寫進契約註解</td><td><span class="chip diff">待拍板</span></td></tr>
+        <tr><td>生效粒度</td><td>一個<b>計畫</b>一個生效基準</td><td>一個<b>管制項目</b>一個生效基準</td><td><span class="chip name">粒度不同</span></td></tr>
+        <tr><td>界限鎖定有沒有接上</td><td>真的接進判異：有基準時用凍結界限，且只評訓練樣本之後的點</td><td><code>limits_locked</code> 只是旗標，<code>spcMonitoring.js</code> 沒有讀它</td><td><span class="chip diff">行為</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>品質產品履歷</h3>
+  <div class="tw">
+    <table>
+      <thead><tr><th style="width:22%">項目</th><th style="width:39%">主管預期</th><th style="width:29%">我們</th><th>類型</th></tr></thead>
+      <tbody>
+        <tr><td>雜湊鏈與完整性驗證</td><td><span class="chip src">A</span> <b>他就有</b>：<code>previous_hash</code>／<code>event_hash</code>／<code>hash_algorithm</code>／<code>verify(traceId)</code>；後端另用 DB trigger 擋 UPDATE／DELETE</td><td>有；我們加的是 <code>checks[]</code> 五項清單、djb2 演算法、驗證從 trace 層搬到 lot 層</td><td><span class="chip extra">我們多</span></td></tr>
+        <tr><td>寫入端點</td><td><span class="chip src">B</span> 建立批次／建立關聯／新增事件／改狀態四支，含禁自環、禁循環、禁重複、數量不得超量</td><td>只有 <code>POST /{lotId}/release</code>；<b>我們的 fixture 甚至允許成環資料</b>，改在讀取時去環</td><td><span class="chip miss">缺</span></td></tr>
+        <tr><td>放行條件</td><td><span class="chip src">B</span> 上游未結案異常<b>硬擋</b>；最後不合格後需有合格複驗</td><td>上游異常只給 warning 不擋；沒有複驗條件；多一條「無有效檢驗量測就擋」</td><td><span class="chip diff">行為</span></td></tr>
+        <tr><td>出貨與暫停放行</td><td><span class="chip src">B</span> <code>setLotStatus</code> 支援 released→shipped、on_hold</td><td>狀態列舉有 <code>shipped</code>，但沒有任何路徑進得去</td><td><span class="chip miss">缺</span></td></tr>
+        <tr><td>階段</td><td><span class="chip src">B</span> 七個，含 <b>complaint 客訴追蹤</b></td><td>六個</td><td><span class="chip miss">缺</span></td></tr>
+        <tr><td>genealogy 模型</td><td><span class="chip src">A</span> 17 種節點型別的 node/link 圖（機台、人員、製程參數、量測、NCR、CAPA、客訴、召回…）</td><td>只有 lot → lot</td><td><span class="chip diff">行為</span></td></tr>
+        <tr><td><code>/summary</code> 語意</td><td><span class="chip src">A</span> 是<b>單批摘要</b>（完整度、覆蓋、節點計數、問題計數）</td><td>是<b>全站統計</b>——同名不同物，會撞名</td><td><span class="chip diff">撞名</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>計量值分析 · 計數型 · 跨計畫比較</h3>
+  <div class="tw">
+    <table>
+      <thead><tr><th style="width:22%">項目</th><th style="width:39%">主管預期</th><th style="width:29%">我們</th><th>類型</th></tr></thead>
+      <tbody>
+        <tr><td>分析頁元件</td><td><span class="chip src">A</span> 五支 component 與我們<b>逐字相同</b></td><td>同</td><td><span class="chip extra">一致</span></td></tr>
+        <tr><td>界限來源切換</td><td><span class="chip src">B</span> 「生效基準 v{n}／本次資料重算」下拉，並把 <code>limitSource</code> 送進後端查詢</td><td>無此維度</td><td><span class="chip miss">缺</span></td></tr>
+        <tr><td>超限點著色</td><td><span class="chip src">A</span> 用<b>管制</b>界限 <code>ucl_management/lcl_management</code></td><td>用<b>規格</b>界限 <code>ucl/lcl</code>（<span class="mono">controlChart.js:429</span>）</td><td><span class="chip diff">行為</span></td></tr>
+        <tr><td>缺值語意</td><td><span class="chip src">A</span> 統計量算不出來一律保留 <code>null</code></td><td>七處把 <code>null</code> 退成 <b>0</b>——後端回 null 表示「算不出來」，我們會顯示成 0</td><td><span class="chip diff">行為</span></td></tr>
+        <tr><td>分析頁判異</td><td><span class="chip src">B</span> Nelson 1–8，圖上紅點＋訊號表＋跳異常工作台</td><td><code>detectNelsonAnomalies</code> 存在但<b>整個 repo 沒有呼叫端</b></td><td><span class="chip miss">缺</span></td></tr>
+        <tr><td>計數型 p／np／c／u</td><td><span class="chip src">A</span> 433 行完整工作台：四種圖界限公式、<b>Western Electric 四條</b>判異（與 Nelson 分開編號）、後端端點 <code>POST /attribute-spc/calculate</code></td><td><b>空殼</b>：「此功能開發中...」</td><td><span class="chip miss">缺</span></td></tr>
+        <tr><td>跨計畫比較資料源</td><td><span class="chip src">A</span> 用既有 capability API 逐計畫拉 samples，才畫得出趨勢線與資料覆蓋率</td><td>自訂 <code>/monitoring/compare</code> 只回聚合列，不回樣本；<b>完全沒有圖</b></td><td><span class="chip diff">行為</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>辭庫管理 · 管制計畫 · 檢驗數據 · 匯入</h3>
+  <p>這四塊是我們做得最完整的，多數差異是「我們多」。但有幾條是真落差：</p>
+  <div class="tw">
+    <table>
+      <thead><tr><th style="width:22%">項目</th><th style="width:39%">主管預期</th><th style="width:29%">我們</th><th>類型</th></tr></thead>
+      <tbody>
+        <tr><td>辭庫欄位定義</td><td><span class="chip src">A</span> <code>constants/dictionary.js</code> 與我們<b>完全一樣</b>。A 的改動幾乎全在權限字串與刪掉未實作的入口</td><td>同</td><td><span class="chip extra">一致</span></td></tr>
+        <tr><td>主檔封存</td><td><span class="chip src">B</span> 只有<b>封存</b>（軟停用、保留關聯、可切換顯示、確認框顯示關聯計畫數），沒有刪除</td><td>只有硬刪，無封存概念、無狀態欄</td><td><span class="chip diff">行為</span></td></tr>
+        <tr><td>樣本作廢與更正</td><td><span class="chip src">B</span> <code>void</code>（必填原因、不進統計、原值保留、已納入核准基準者擋掉）與 <code>correct</code>（作廢舊的＋新增帶更正備註的新筆）</td><td>只有硬刪 <code>deleteSample</code>——<b>這是稽核契約問題，不是 UI 問題</b></td><td><span class="chip miss">缺</span></td></tr>
+        <tr><td>計畫狀態</td><td><span class="chip src">B</span> <code>draft/active/paused/archived</code>，拿它擋登錄與匯入</td><td>完全沒有計畫狀態</td><td><span class="chip miss">缺</span></td></tr>
+        <tr><td>抽樣間隔</td><td><span class="chip src">B</span> <code>intervalMinutes</code> 整數分鐘（1–525600）</td><td><code>frequency</code> 自由字串（placeholder「例如: 每小時」）——不能拿來算「該抽樣了沒」</td><td><span class="chip diff">型別</span></td></tr>
+        <tr><td>判異規則設定位置</td><td><span class="chip src">A</span> 進階設定 tab <b>已打開</b></td><td>同一行 <code>disabled: true</code>（<span class="mono">SettingsPage.jsx:171</span>）——參數化 Nelson 設定做好了但關著</td><td><span class="chip diff">行為</span></td></tr>
+        <tr><td>權限字串</td><td><span class="chip src">A</span> 用 <code>masterData.manage</code>／<code>sample.bulkCreate</code>／<code>sample.delete</code></td><td><b>三個 key 我們都沒定義</b>。直接套 A 的碼，<code>can()</code> 一路回 false，辭庫寫入與樣本新增刪除全部消失</td><td><span class="chip miss">缺</span></td></tr>
+        <tr><td>路由守衛</td><td><span class="chip src">A</span> <code>SPCActionRouteGuard</code> 保護 settings／import／bulk-add；模組掛載前 fail-closed 閘門</td><td>路由全不設防；模組閘門沒等 <code>loaded</code> 就掛載並打 API</td><td><span class="chip miss">缺</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ============ 5 ============ -->
+<section id="contract">
+  <h2><span class="num">05</span>契約影響</h2>
+  <p class="lede">
+    把逐頁落差收斂成「MSW 契約要改什麼」。分三類：<b>該砍的</b>、<b>該補的</b>、<b>該改名或改形狀的</b>。
+  </p>
+
+  <h3>該砍</h3>
+  <ul>
+    <li><code>/journal</code> 全部 6 支（清單、統計、政策、備份、還原）——主管刻意不做，改成聚合既有 API。</li>
+    <li><code>/reports</code> 全部 5 支的<b>落地部分</b>——主管用既有 <code>export/v2</code>，報表清單只活在瀏覽器分頁。</li>
+    <li><code>journal/backup/restore</code>——多租戶 MySQL 沒有「整個工作區 dump」的等價物。</li>
+  </ul>
+
+  <h3>該補</h3>
+  <div class="tw">
+    <table>
+      <thead><tr><th style="width:20%">領域</th><th>要補什麼</th></tr></thead>
+      <tbody>
+        <tr><td>monitoring/summary</td><td><code>signals_in_window</code>、<code>overdue_alerts</code>、<code>capability_insufficient_data</code>、<code>per_plan_capability_target</code>；請求參數 <code>stale_after_minutes</code>、<code>capability_target</code></td></tr>
+        <tr><td>monitoring/cards</td><td><code>equipment</code>；capability 內補 <code>capability_threshold</code>／<code>below_target</code>／<code>process_target</code>／<code>observation_count</code>；請求參數 <code>search</code>／<code>station</code></td></tr>
+        <tr><td>monitoring/series</td><td>警示界限三欄（<b>命名要先敲定</b>，不要抄成 <code>warning_ucl</code> 造出第三套詞彙）；<code>limits[].chart_type</code>；<code>points[].lot_id</code></td></tr>
+        <tr><td>monitoring/alerts</td><td><code>signal_description</code>／<code>actual_value</code>／<code>limit_value</code>／<code>alert_type</code>／<code>rule_number</code>／<code>direction</code>；請求參數 severity／assignee／時間範圍</td></tr>
+        <tr><td>alert-cases</td><td><code>preventive_action</code> 獨立欄、<code>due_at</code>、<code>hold_reference</code>、<code>task_reference</code>、一次性 <code>note</code>、<code>created_at</code>／<code>updated_at</code>、<code>legacy_default</code>；歷程改成結構化 <code>changes</code>；非線性狀態轉換含 closed→open</td></tr>
+        <tr><td>新增案件類型</td><td><code>spec_violation</code>（規格超規，與管制圖 OOC 分開）——主管的統計治理原則明列</td></tr>
+        <tr><td>baselines</td><td>視決策補 <code>submitted</code> 狀態與 <code>POST /:id/submit</code>；25 組門檻的 409；變異為零的 409；推進前重驗；次圖界限 <code>secondary</code></td></tr>
+        <tr><td>ai</td><td><code>severity</code>／<code>confidence</code>／<code>risk_score</code>；證據升級成物件；根因帶 <code>probability</code>／<code>evidence_ids</code>；處置帶優先級與 <code>approval_required</code>；playbook 學習指標；稽核 <code>actor_type</code>；權限旗標</td></tr>
+        <tr><td>traceability</td><td>建立批次／建立關聯／新增事件／改狀態四支寫入；出貨與暫停放行；<code>complaint</code> 階段；事件 <code>source</code>／<code>evidence[]</code>／<code>details{}</code></td></tr>
+        <tr><td>attribute（全新）</td><td><code>POST /private/ccm/quantitative/attribute-spc/calculate</code>，request <code>{chart_type, sigma_level, points[]}</code>，response 含每點 <code>cl/ucl/lcl/observed/out_of_control/signal_direction</code> 與 <code>method</code>／<code>calculation_version</code></td></tr>
+        <tr><td>全域</td><td><b>department 維度</b>——後端每個 SPC 資源都有 <code>department_id</code> 且讀取套 <code>filter_readable_*</code>，契約 0 個地方有這概念</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>該決定的命名衝突</h3>
+  <div class="tw">
+    <table>
+      <thead><tr><th style="width:26%">概念</th><th style="width:24%">主管 A</th><th style="width:24%">主管 B</th><th>我們</th></tr></thead>
+      <tbody>
+        <tr><td>異常發生時間</td><td class="mono">occurred_at</td><td class="mono">createdAt</td><td class="mono">detected_at</td></tr>
+        <tr><td>案件負責人</td><td class="mono">owner_name + owner_id</td><td class="mono">owner</td><td class="mono">assignee</td></tr>
+        <tr><td>圍堵措施</td><td class="mono">containment_action</td><td class="mono">containment</td><td class="mono">containment</td></tr>
+        <tr><td>案件狀態位置</td><td class="mono">alert.case.status</td><td>扁平</td><td>扁平 <code>case_status</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ============ 6 ============ -->
+<section id="backend">
+  <h2><span class="num">06</span>後端可行性</h2>
+  <p class="lede">
+    <code>spc-backend</code> 有完整的計量型 SPC 核心：三種管制圖、d₂／c₄ 常數、Cp/Ca/Cpk/Pp/Ppk、
+    參數化 Nelson 1–8、警戒線偵測、多租戶與四角色權限。缺的是<b>聚合層</b>與<b>處置流程層</b>。
+  </p>
+
+  <div class="note">
+    <p><strong>好消息：不是從零設計。</strong> 交付包裡的 <code>TeamSync-SPC-v3-Backend-Source.zip</code>
+    是長在我們這套後端上的擴充版，已經有 <code>quant_ccm_alert_cases</code>、
+    <code>ai_spc_*</code> 四張、<code>quality_trace_*</code> 四張、<code>spc_baseline_revisions</code>
+    等表與對應 router。ADR 0006 的決定是「只讀不併，但允許也鼓勵照它的 API 切分與資料表設計」。
+    <b>Phase 5 是照著它重寫，不是憑空設計。</b>貴的是租戶隔離、部門過濾與 MySQL migration。</p>
+  </div>
+
+  <h3>三個結構性前提</h3>
+
+  <div class="decision">
+    <h4><span class="tag">A</span>樣本沒有量測時間</h4>
+    <p><code>quant_ccm_entity_samples</code> 只有 <code>created_at</code>（寫入時間）與 <code>idx</code>（順序）。
+    真正的量測時間只活在 <code>category_information</code> 的 <code>timestamp_key</code> 裡，匯入時拿來排序就丟了。
+    契約的 <code>observed_at</code>、<code>window_hours</code>、<code>stale_after_minutes</code> 全靠它。</p>
+    <p class="rec"><b>主管的判斷：</b>「監控 P0 只能把 server-created time 當暫代值，P1 必須補 event time／received time」——他也知道，但排在 P1。</p>
+  </div>
+
+  <div class="decision">
+    <h4><span class="tag">B</span>統計全在 Python 算，無法 SQL 聚合</h4>
+    <p><code>samples</code> 欄位是逗號分隔的 <code>Text</code>，<code>mean_value</code>／<code>range_value</code>／<code>std_dev</code>
+    都是 hybrid property 內部 <code>split(",")</code>。要算全租戶的 summary／cards，就是把每個管制項目的樣本全撈進記憶體。</p>
+    <p class="rec"><b>主管的做法：</b>每個管制項目最多讀最近 125 組；並註明「大規模環境將 cards/summary 改成 minute/hour snapshot 或 rollup」。他的 P0 驗收指標是 Dashboard API p95 &lt; 500 ms。</p>
+  </div>
+
+  <div class="decision">
+    <h4><span class="tag">C</span>界限欄位有真 bug，與改不改名無關</h4>
+    <p><code>spc-backend/src/database/models/quant_ccm.py:337-339</code>：</p>
+    <p class="mono" style="background:var(--surface-2);padding:10px 12px;font-size:12px;overflow-x:auto">
+      # Specification limits - nullable to support one-sided tolerances (單邊公差)<br>
+      ucl = Column(Float, nullable=False, default=0)<br>
+      lcl = Column(Float, nullable=False, default=0)
+    </p>
+    <p>註解說「nullable 以支援單邊公差」，欄位卻是 <code>nullable=False, default=0</code>。
+    於是 <code>:413</code> 的 <code>if self.ucl is None</code>、<code>:521</code> 的
+    <code>if cpu is None and cpl is None</code>——<b>整條單邊公差分支是死碼</b>。</p>
+    <p>實際會壞：管制項目量的是偏移量，只設上限 0.1。DB 存 <code>lcl = 0</code>，
+    <code>cpl = (μ − 0)/(3σ)</code>；製程平均本來就接近 0，<code>cpl</code> 算出來接近 0 或負數，
+    <code>cpk = min(cpu, cpl)</code> 被假下限拉垮，回報「製程不合格」。反過來，真的下限就是 0 的項目
+    （不良率、雜質含量），系統分不出「沒設」與「設為 0」。</p>
+    <p class="rec"><b>這條與命名之爭是兩件事。</b>就算維持 <code>ucl/lcl</code> 的名字，nullable 與「0 不等於未設定」還是得修。</p>
+  </div>
+
+  <h3>逐支端點判定</h3>
+  <div class="tw">
+    <table>
+      <thead><tr><th style="width:24%">契約</th><th style="width:44%">後端現況</th><th>判定</th></tr></thead>
+      <tbody>
+        <tr><td>monitoring/series</td><td>資料源齊全；<code>out_of_control</code> 可從 <code>quant_ccm_sample_alerts.quant_ccm_entity_sample_id</code> 直接投影</td><td><span class="chip extra">擴充，無新表</span></td></tr>
+        <tr><td>monitoring/summary · cards</td><td>資料源齊全；<code>capability_target</code> 可用 <code>alert_settings.cpk_lower_limit</code></td><td><span class="chip extra">擴充，無新表</span></td></tr>
+        <tr><td>monitoring/alerts</td><td>只有 per-entity 的 <code>sample-alerts</code>，無跨計畫清單</td><td><span class="chip extra">擴充，容易</span></td></tr>
+        <tr><td>alert-cases</td><td><code>quant_ccm_sample_alerts</code> 是 append-only 偵測紀錄，無 status／assignee／CAPA／history</td><td><span class="chip diff">新表 + migration</span></td></tr>
+        <tr><td>baselines</td><td>要凍結的 <code>*_management</code> 已在 <code>quant_ccm_chart_limits</code></td><td><span class="chip diff">新表 + migration</span></td></tr>
+        <tr><td>ai</td><td>無表；<b>但不需要 LLM</b>，是規則引擎＋覆核流程</td><td><span class="chip diff">新表，成本中等</span></td></tr>
+        <tr><td>traceability</td><td>只有 samples 上的 <code>part_number</code>／<code>batch_number</code> 兩個字串；批次是<b>人工建的</b>，不是 MES 對接</td><td><span class="chip diff">新表，CRUD + 有向圖</span></td></tr>
+        <tr><td>attribute-spc</td><td>完全沒有計數型；<code>ControlChartType</code> 只有三種計量型</td><td><span class="chip diff">新端點，純計算</span></td></tr>
+        <tr><td>reports · journal</td><td>匯出不落地；<b>完全沒有 audit log</b></td><td><span class="chip miss">主管不做，建議砍</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ============ 7 ============ -->
+<section id="defects">
+  <h2><span class="num">07</span>我們的缺陷</h2>
+  <p class="lede">這些不是「跟主管不一樣」，是我們自己的 bug 或死碼，已逐一驗證。</p>
+
+  <div class="tw">
+    <table>
+      <thead><tr><th style="width:30%">缺陷</th><th style="width:34%">證據</th><th>後果</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><b>四顆死按鈕</b>：站別／單位／檢測標準／檔案群組的「批量新增」</td>
+          <td class="mono">UnitListPage.jsx:101 · FileGroupListPage.jsx:96 · StandardListPage.jsx:123 · StationListPage.jsx:101</td>
+          <td>導向 <code>/spc/dictionary/{unit,file-group,standard,station}/bulk-add</code>，四條路由都沒註冊，而 <code>DictionaryPage</code> 也沒有 catch-all → <b>白頁</b></td>
+        </tr>
+        <tr>
+          <td><b>同一頁兩套狀態中文</b></td>
+          <td class="mono">MonitoringMatrixPanel.jsx:23-29（健康／警告／嚴重／停滯）<br>monitoringViewModel.js:19-25（正常／注意／異常／資料逾時）</td>
+          <td>同樣五個狀態，同一頁兩個地方寫不同的字</td>
+        </tr>
+        <tr>
+          <td><b>案件狀態只翻譯了一半</b></td>
+          <td class="mono">MonitoringMatrixPanel.jsx:32 只定義 open／acknowledged／investigating</td>
+          <td>cases store 會產出 <code>contained</code>／<code>resolved</code>，這兩種會<b>直接印英文</b>在畫面上</td>
+        </tr>
+        <tr>
+          <td><b>監控三支端點綁在一個 queryFn</b></td>
+          <td class="mono">useSPCMonitoringData.js:19-30</td>
+          <td>任一支慢 → 整頁 Spin；任一支掛 → 三塊一起變錯誤畫面；<code>offset=0</code> 寫死，篩選參數全沒送</td>
+        </tr>
+        <tr>
+          <td><b>進階設定 tab 關著</b></td>
+          <td class="mono">SettingsPage.jsx:171 <code>disabled: true</code></td>
+          <td>參數化 Nelson 規則設定（每條可帶 n／m／side）做好了但使用者點不到；主管版同一行是打開的</td>
+        </tr>
+        <tr>
+          <td><b>Nelson 判異函式沒有呼叫端</b></td>
+          <td class="mono">utils/validation/nelsonRules.js:220 <code>detectNelsonAnomalies</code></td>
+          <td>整個 repo grep 不到呼叫，分析頁完全不判異</td>
+        </tr>
+        <tr>
+          <td><b>null 被退成 0</b>（七處）</td>
+          <td class="mono">useSPCStatistics.js · useMultiCapabilityQuery.js · stratification.js · useStratificationData.js · nelsonRules.js</td>
+          <td>後端回 <code>null</code> 表示「算不出來」，我們會顯示成 0——正好是主管統計稽核文件第 1 條點名的錯誤</td>
+        </tr>
+        <tr>
+          <td><b>超限點用錯界限著色</b></td>
+          <td class="mono">controlChart.js:429 用 <code>ucl/lcl</code>（規格）</td>
+          <td>主管版用 <code>ucl_management/lcl_management</code>（管制）。管制圖上的紅點應該表示「製程失控」，不是「超出規格」</td>
+        </tr>
+        <tr>
+          <td><b>debug 全域留在產品碼</b></td>
+          <td class="mono">GroupListPage.jsx:214-267</td>
+          <td><code>window.manualInitializeAllGroups</code> 等三個；主管版整段刪除</td>
+        </tr>
+        <tr>
+          <td><b>死參數</b></td>
+          <td class="mono">SPCExceptionsTab.jsx:311,400 的 <code>embedded</code> prop</td>
+          <td>整個 repo 沒有呼叫端</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ============ 8 ============ -->
+<section id="decisions">
+  <h2><span class="num">08</span>待決事項</h2>
+  <p class="lede">按「不決定就無法往下」排序。每條附我的建議。</p>
+
+  <div class="decision">
+    <h4><span class="tag">D1</span>主管 review 過了沒？</h4>
+    <p>這是整棵樹的根。git log、docs、都找不到做過的痕跡。若還沒 review，現在就改後端等於照著可能偏掉的契約寫 migration。</p>
+    <p class="rec"><b>建議：</b>拿這份盤點當議程，帶主管逐頁走一次。優先確認第 03 節的 IA（九分頁 vs 七分頁）與第 05 節的「該砍」三項——這兩塊定了，Phase 5 的範圍就定了。</p>
+  </div>
+
+  <div class="decision">
+    <h4><span class="tag">D2</span>IA 要不要改成九個頂層分頁？</h4>
+    <p>AI-SPC 與品質履歷升成頂層，首頁 redirect 改去 monitor。影響 <code>SPCTabNav</code>、<code>index.js</code> 路由、<code>SPCQuickAccess</code>、<code>constants/files.js</code>，以及計畫文件那條「不新增頂層 route」鐵則。</p>
+    <p class="rec"><b>建議：改。</b>這是主管親手改過的檔案，是他最明確的意思表示。而且我們現在的位置是從一個被誤判的來源推導出來的。</p>
+  </div>
+
+  <div class="decision">
+    <h4><span class="tag">D3</span>界限詞彙：ADR 說不動，主管 roadmap 列 P0 要修</h4>
+    <p>他的 P0 第 6 項是「修正 USL/LSL/Target 與 Control UCL/LCL/CL 的資料語意」；ADR 0006 把「兩邊語意相反」當成不併程式碼的決定性理由。</p>
+    <p class="rec"><b>建議：拆成兩條。</b>（1）<code>nullable</code> 與「0 不等於未設定」是 bug，該修，不必等改名。（2）欄位改名要動 model、schema、Excel v2 builder、all-in-one payload、import preset 與前端每一頁，中間狀態是<b>靜默算錯</b>——另立一張單，不綁 Phase 5。</p>
+  </div>
+
+  <div class="decision">
+    <h4><span class="tag">D4</span>案件放哪：獨立 <code>/alert-cases</code> 還是 <code>/monitoring/alerts/{id}</code>？</h4>
+    <p>我們的契約是前者，主管是後者。這決定 <code>quant_ccm_sample_alerts</code> 是加欄位還是開新表。</p>
+    <p class="rec"><b>建議：新表（兩邊一致），URL 讓給主管。</b>他的 v3 也是開 <code>quant_ccm_alert_cases</code> 新表，判斷跟我們一樣；差別只在 URL 掛哪。掛他的位置能省掉一次來回。</p>
+  </div>
+
+  <div class="decision">
+    <h4><span class="tag">D5</span>管制基準：主管沒做，我們做了。留嗎？</h4>
+    <p>這頁只活在他的 demo，TeamSync 整合版沒有。但它是 Phase II SPC 的核心——沒有基準就沒有「界限鎖定」，判異基準會被最新的異常點自己推走（主管的統計稽核文件第 6 條講的就是這件事）。</p>
+    <p class="rec"><b>建議：留，並補上真正的接線。</b>目前 <code>limits_locked</code> 只是旗標、<code>spcMonitoring.js</code> 沒讀它——這頁現在是「做了但沒接上」。要留就要接。順帶要拍板 B 自己矛盾的那條：能力指標到底凍不凍。</p>
+  </div>
+
+  <div class="decision">
+    <h4><span class="tag">D6</span>匯出報表與使用紀錄：跟主管一樣不做後端？</h4>
+    <p>我們的契約替這兩頁發明了 13 支端點；主管明說不做。</p>
+    <p class="rec"><b>建議：跟他一樣。</b>MSW 契約收掉，改成聚合既有 API＋呼叫既有 <code>export/v2</code>，並照抄他那條常駐警語。省掉一整套 audit log 埋點。</p>
+  </div>
+
+  <div class="decision">
+    <h4><span class="tag">D7</span>樣本作廢／更正要不要做？</h4>
+    <p>目前我們只有硬刪。主管的上線閘門第 3 條明列：「把樣本硬刪除改為 correction/revision 或 soft delete；目前 legacy cascade 仍可能連帶刪除 signal/case/history，<b>尚未達到正式品質系統的不可變稽核要求</b>」。</p>
+    <p class="rec"><b>建議：要，而且優先於新頁面。</b>這是稽核契約問題。一旦 alert-cases 上線，硬刪樣本會連帶刪掉案件與歷程。</p>
+  </div>
+
+  <div class="decision">
+    <h4><span class="tag">D8</span>效能：cards／summary 怎麼撐 10 秒更新？</h4>
+    <p>統計全在 Python 算、無法 SQL 聚合，而前端掛了 10 秒自動更新。</p>
+    <p class="rec"><b>建議：照主管的做法先限筆數（每項目最近 125 組）＋ Redis 快取，前端 10 秒改 30 秒對齊他。</b>物化（寫入時算好存起來）列成後續——那要在已經在跑 Nelson 偵測與聊天室通知的 <code>after_insert</code> 上再掛一層，改壞的風險比效能問題本身大。</p>
+  </div>
+</section>
+
+<footer>
+  <p>盤點方法：主管交付包的前端 zip 解出 366 檔，七組平行逐頁比對，每條差異要求 <code>檔案:行號</code>。
+  代理人回報的每一條對我們自己程式碼的指控都經人工複驗；有一條誤報（antd 6 的 <code>Alert</code> prop）已剔除，不在本頁。</p>
+  <p>後續文件：<code>docs/features/spc-ui-alignment-plan.md</code>（原計畫）、
+  <code>frontend/src/app/modules/spc/docs/adr/0006-ai-spc-demo-is-spec-not-source.md</code>（只讀不併的決定）、
+  <code>frontend/src/app/modules/spc/CONTEXT.md</code>（界限詞彙）。</p>
+</footer>
+
+</main>
+</div>
+</div>
+
+</body>
+</html>
