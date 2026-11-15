@@ -15,6 +15,16 @@ Skill 都收在 `~/code/work-helper/skills/`（`daily-worklog`、`slack-todo`）
 ### 💰 報帳系統模組
 - [報帳模組 (TS)](./docs/bill-modules/README.md) - 發票上傳、OCR識別、報帳管理與報表匯出系統
 
+### 🧰 TeamSync 開發與專案
+- [改後端時怎麼在本機測](./docs/teamsync/local-backend-dev-guide.md) - TS／EC 後端的本機測試流程
+- [SPC 文件索引](./docs/teamsync/spc/00_Index.md) - 對接規範、Dashboard mock 契約、禾伸堂會前答覆
+- [自訂表命令查詢逾時：需求說明](./docs/teamsync/inventory/自訂表命令查詢逾時_需求說明_2026-11-02.md) - 庫存模組 query timeout 始末
+- [VIVISPA 票券進度報告](./docs/teamsync/vivispa/票券進度報告_2026-10-28.md) - 進度、時程與時間分配
+- 量華 RPA 導入：[三方整合提案](./docs/teamsync/lianghua-rpa/提案_RPA三方整合.md)、[啟動會議記錄](./docs/teamsync/lianghua-rpa/啟動會議記錄_整合版.md)、[40 家樂福整合流程偽程式碼](./docs/teamsync/lianghua-rpa/40_家樂福整合流程_偽程式碼.md)
+
+### 🤖 Agent 工具研究
+- [agent-runner 是否仍有必要](./docs/ai/agent-runner/analysis.md) - 對照 Claude Code 官方無人值守方案（[研究細節](./docs/ai/agent-runner/claude-code-research.md)）
+
 ### 🏭 和椿科技 CRM 系統
 - 相關檔案: [docs/teamsync/hechun-crm](./docs/teamsync/hechun-crm/)
 
