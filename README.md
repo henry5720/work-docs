@@ -23,6 +23,7 @@ Skill 都收在 `~/code/work-helper/skills/`（`daily-worklog`、`slack-todo`）
 - 量華 RPA 導入：[三方整合提案](./docs/teamsync/lianghua-rpa/提案_RPA三方整合.md)、[啟動會議記錄](./docs/teamsync/lianghua-rpa/啟動會議記錄_整合版.md)、[40 家樂福整合流程偽程式碼](./docs/teamsync/lianghua-rpa/40_家樂福整合流程_偽程式碼.md)
 
 ### 🤖 Agent 工具研究
+- [傳影片給我之前，先壓小](./docs/ai/compress-video.md) - 給要傳大影片的人：裝 ffmpeg、叫 agent 或自己下指令壓
 - [agent-runner 是否仍有必要](./docs/ai/agent-runner/analysis.md) - 對照 Claude Code 官方無人值守方案（[研究細節](./docs/ai/agent-runner/claude-code-research.md)）
 
 ### 🏭 和椿科技 CRM 系統
