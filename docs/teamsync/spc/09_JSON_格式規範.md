@@ -198,7 +198,7 @@ compare 的 `row_errors[]`，以及 `POST /all-in-one` 回 `400` 時 `detail.row
 | `frequency` | String | 是 | 抽樣頻率 |
 | `sampling_method` | String | 是 | 抽樣方法 |
 
-**更新**：以上皆選填。**回傳 (SamplingSettingInfo)**：+ `id`。
+**更新**：以上皆選填，省略＝不改；`frequency`、`sampling_method` 有帶就不能是空字串。更新管制界限走管制圖設定的 API，不需要帶抽樣欄位。**回傳 (SamplingSettingInfo)**：+ `id`。
 
 ### 2.5 Alert Settings 警示設定
 
