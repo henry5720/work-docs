@@ -13,7 +13,7 @@
 | **QUANT_CCM_ENTITIES** | **管制項目設定表** | 每個計畫下的具體檢測項目（如：鎳厚度、拉力值）。 |
 | **QUANT_NELSON_RULES_SETTINGS** | **Nelson Rules 設定表** | 針對特定計畫啟用的異常判定規則 (Rule 1-8)。 |
 | **QUANT_CCM_CHART_SETTINGS** | **管制圖配置表** | 定義項目使用的管制圖類型（X-bar R 等）與子組大小。 |
-| **QUANT_CCM_CHART_LIMITS** | **管制界限/規格表** | 儲存計算出的 UCL/LSL 管制界限與 USL/LSL 規格界限。 |
+| **QUANT_CCM_CHART_LIMITS** | **管制界限/規格表** | 儲存計算出的 UCL/LCL 管制界限與 USL/LSL 規格界限。 |
 | **QUANT_CCM_SAMPLING_SETTINGS** | **抽樣設定表** | 每個項目的抽樣數、精度、頻率與方法。 |
 | **QUANT_CCM_ALERT_SETTINGS** | **指標警報閾值表** | 每個項目的 Ca/Cp/Cpk 等指標警報觸發閾值。 |
 | **QUANT_CCM_ENTITY_SAMPLES** | **樣本量測數據表** | 實際收集到的數據點，與項目關聯。 |
@@ -62,6 +62,15 @@ erDiagram
 ### 3.3 數據流轉與警報 (Data Flow)
 - 當一筆**樣本數據 (Sample)** 被存入時，系統會去比對**管制圖設定**與 **Nelson Rules**。
 - 若判定異常，會同時在**異常警報表 (Alerts)** 產生紀錄，該紀錄會同時標註是哪個「樣本」在「哪個項目」中發生了什麼樣的「規則違反」。
+
+### 3.4 時間層別與樣本順序 (Time Layer)
+- **計畫 → 樣本**：計畫的 `timestamp_key` 指定哪一個層別是檢驗時間。樣本寫入時，系統從該層別的字串解析出 `inspected_at` 存在樣本上（不換算時區，截到秒）。這是欄位值的對應，不是外鍵。
+- **樣本順序**：同一項目的樣本依 (`inspected_at`, `idx`) 排列；計畫沒有時間層別時就是 `idx` 的順序。
+- **鎖定**：計畫有樣本後不能改 `timestamp_key`；項目有樣本後不能改管制圖的 `chart_type` 與 `subgroup_size`。
+
+### 3.5 計畫的識別 (Plan Identity)
+- `quant_ccms` 沒有名稱唯一鍵。All-in-One 匯入以 `tenant_id` + `name` + `station` + `department_id` 判斷是寫進既有計畫還是新建；項目再以 `characteristic_name` 在計畫內比對。
+- `stations` 以 (`tenant_id`, `name`) 唯一。計畫的 `station` 存的是站別**名稱**快照，不是外鍵，所以站別辭庫刪掉後計畫仍保留名稱。
 
 ## 4. 外鍵關聯索引 (Foreign Keys)
 

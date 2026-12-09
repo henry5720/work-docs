@@ -1,4 +1,6 @@
-# 數辰 SPC 系統對接規範文件索引 (v1.3)
+# 數辰 SPC 系統對接規範文件索引 (v1.4)
+
+> 本文件為 SPC 系統整體規格（v1.4）。各客戶 MES 對接的欄位對照、命名規則與聯調流程，請參考該客戶的《MES-SPC API 對接規格》（定稿後另行提供）；兩份內容衝突時，以本文件 v1.4 為準。
 
 本目錄包含 SPC 系統整合之完整技術規格文件，旨在提供開發、測試與維護之標準指引。
 
@@ -20,7 +22,7 @@
 | [12 版次異動說明](#doc-12) | Changelog | 文件集修訂歷史；以 JSON 範本呈現差異，差異處以註解標註 |
 
 ---
-**最後更新**：2026-07-06
+**最後更新**：2026-12-09
 **負責團隊**：數辰 PM 團隊 / IT 開發組
 
 # 01 軟體需求規格書 (SRS) - SPC 系統全範疇規範 {#doc-01}
@@ -243,7 +245,9 @@ graph TD
 
 ### 1.1 產品與站台 (Products & Stations)
 - **交互**: 提供 Search-as-you-type 搜尋功能。支援 CSV 批量上傳產品清單。
-- **規則**: 刪除站點時，若已有計畫關聯，系統應提示「無法刪除，請先移除相關計畫」。
+- **關鍵字搜尋**: 站別、單位、檢測標準、產品、檔案群組的列表都能用關鍵字篩選（不分大小寫、部分比對）。
+- **批量刪除**: 可勾選多筆刪除，或「刪除全部符合條件的資料」。一律全有或全無：任何一筆不能刪，整批都不刪並列出原因；畫面上的筆數跟後端算出的不同時也不刪。SPC 實體可批量移出某個群組。API 見 [08 §3.14](#doc-08)。
+- **規則**: 站別被匯入設定綁定時不能刪、不能改名，系統列出綁定的匯入設定。只被計畫用到的站別可以刪，計畫保留站別名稱。群組裡還有實體時不能刪；單位被檢測標準使用時不能刪。
 
 ### 1.2 量測單位與等級基準 (Units & Ranks)
 - **單位設定**: 使用者可自定義單位的「顯示名稱」與「精度（小數點後幾位）」。
@@ -411,7 +415,7 @@ sequenceDiagram
 
 ## 4. UI 性能與響應規範
 - **虛擬列表 (Virtual Scroll)**: 樣本列表在萬筆數據下必須採用虛擬滾動，確保 FPS > 50。
-- **即時驗證**: 規格設定時 (UCL/LSL)，輸入框應即時檢驗「USL 必須大於 LSL」。
+- **即時驗證**: 規格設定時 (USL/LSL)，輸入框應即時檢驗「USL 必須大於 LSL」。
 
 ---
 
@@ -465,6 +469,43 @@ flowchart TD
     E --> F[更新 UI 圖示]
     B -->|No| G[持續監控]
 ```
+
+---
+
+## 7. 匯入與資料修正規則
+
+API 細節見 [08 §3.10](#doc-08)。
+
+### 7.1 匯入前預覽
+- 匯入頁先呼叫 compare 預覽，畫面顯示每個計畫是新建還是寫進既有計畫、會新增哪些辭庫名稱（站別、層別名、管制項目名），以及**每一列的每個錯誤**（附 Excel 列號）。
+- compare 不寫入任何資料。
+
+### 7.2 匯入規則
+- **全有或全無**：一次最多 10 萬列；任何一列出錯，整批都不寫入。
+- **必填**：產品料號、產品批號、管制項目、樣本值；沒有匯入設定時站別也必填，且至少要有一個命名層別。料號、批號可以放在名為「料號」「批號」的層別，系統會自動抽出；請求有帶欄位時以欄位為準。
+- **自動建立辭庫名稱**：辭庫沒有的站別、層別名、管制項目名，匯入時自動新增。層別的值、料號、批號不建。
+- **單位**：匯入新建的管制項目沒有單位（畫面顯示「—」），之後到設定頁從單位辭庫挑。單位可以清空。
+- **Nelson 規則**：匯入新建的計畫預設只開規則 1；第一次匯入的歷史資料不產生 Nelson 警報。
+
+### 7.3 時間層別與樣本順序
+- 計畫可以指定一個層別當「檢驗時間」（時間層別）。有時間層別的計畫，每一列都要有年在前、有時間就要有秒的時間，例如 `2026-10-20 08:30:00`。
+- 時間照字面存，不做時區換算，存到秒。
+- 管制圖與報表的樣本順序：先依檢驗時間，同時間再依寫入順序。補匯入較早的資料時，會插到正確位置，並重算後面受影響樣本的警報。
+- 沒有時間層別的計畫，順序就是寫入順序，日期篩選用寫入時間。寫入時間以 UTC 計，比台灣時間慢 8 小時（台灣時間 00:00–08:00 寫入的資料會算在前一天），詳見 08 §3.6。需要以台灣日期篩選時，請設定時間層別。
+
+### 7.4 鎖定規則
+- 計畫有樣本後，不能改時間層別。
+- 管制項目有樣本後，不能改管制圖類型與子組大小 n（界限仍可改）。要換 n，請建新的管制項目。
+
+### 7.5 修正資料
+- 重新匯入**不會覆蓋**舊資料，只會追加樣本。
+- 少數幾筆錯：在樣本頁直接編輯（值、料號、批號、層別、檢驗時間、操作員）或刪除那幾筆。
+- 整個計畫匯錯：刪除計畫後重新匯入。
+
+### 7.6 Excel 匯出（v2）
+- X̄-R、X̄-S 圖的「審核者」列取每筆樣本「審核者」層別的值；X̄-MR 沒有審核者列，維持「機台」列。
+- X̄-S 圖印 c4／B3／B4／A3 常數；「總組數」印實際組數。
+- 日期列：有時間層別時印檢驗時間，沒有時印寫入時間（UTC，見 08 §3.6）。
 
 # 03 系統設計文件 (SDD) - SPC 系統架構與實體關聯 {#doc-03}
 
@@ -974,8 +1015,13 @@ $$CL = μ$$
 | `department_id` | VARCHAR(36) | 36 | 否 | 建立者部門 ID (應用層資料隔離用；非 DB 外鍵) |
 | `category_information` | JSON | - | 是 | 自定義層級資訊 (JSON Object) |
 | `chatroom_ids` | JSON | - | 否 | 通知頻道 ID 列表 |
+| `timestamp_key` | VARCHAR(128) | 128 | 否 | 時間層別：哪一個層別 key 是檢驗時間。`NULL`＝沒有時間層別。計畫有樣本後不能改 |
 | `created_at` | DATETIME | - | 是 | 建立時間 |
-| `updated_at` | DATETIME | - | 是 | 更新時間 |
+| `updated_at` | DATETIME | - | 是 | 設定最後變動時間（計畫、管制項目、界限、抽樣／警示／Nelson 設定變動時更新；樣本寫入不動它） |
+| `samples_updated_at` | DATETIME | - | 否 | 樣本最後變動時間（新增、匯入、修改、刪除樣本時更新）；還沒有樣本時是 `NULL` |
+
+> **沒有唯一鍵**：資料庫不限制計畫名稱唯一。All-in-One 匯入以「`tenant_id` + `name` + `station` + `department_id`」找既有計畫（見 08 §3.1）。
+> `part_number`／`batch_number` 是建立計畫時第一筆資料的值；每筆樣本自己另存料號、批號（見 §6）。
 
 ## 2. QuantitativeCCMEntity (管制項目表 `quant_ccm_entities`)
 定義計畫下之各個管制參數（如：鎳厚度、長度等）。
@@ -986,7 +1032,7 @@ $$CL = μ$$
 | `quant_ccm_id` | VARCHAR(36) | 36 | 是 | 所屬計畫 ID (Foreign Key to `quant_ccms`) |
 | `order` | INT | - | 否 | 項目顯示順序 (自動遞增) |
 | `characteristic_name`| VARCHAR(128) | 128 | 是 | 管制項目名稱 |
-| `measurement_unit` | VARCHAR(128) | 128 | 是 | 量測單位 (e.g., mm, kg, um) |
+| `measurement_unit` | VARCHAR(128) | 128 | 否 | 量測單位 (e.g., mm, kg, um)；`NULL`＝還沒選（All-in-One 新建的管制項目都是 `NULL`） |
 | `manufacturing_information` | JSON | - | 是 | 製程相關資訊 (JSON Object) |
 | `department_id` | VARCHAR(36) | 36 | 否 | 建立者部門 ID (應用層資料隔離用；非 DB 外鍵) |
 
@@ -1028,12 +1074,13 @@ $$CL = μ$$
 | `id` | VARCHAR(36) | 是 | UUID v4 (Primary Key) |
 | `quant_ccm_chart_setting_id` | VARCHAR(36) | 是 | 所屬設定 ID (Foreign Key) |
 | `entity_name` | VARCHAR(128) | 是 | 關聯項目名稱 |
-| `ucl` / `lcl` / `cl` | FLOAT | 是 | 規格上限/下限/中心線 |
+| `ucl` / `lcl` / `cl` | FLOAT | 否 | `x_bar`：規格上限/下限/中心值（USL/LSL/target）；其他 `entity_name`：該圖的管制界限 |
+| `source_mode` | VARCHAR(16) | 否 | 只用於 `range`：`auto`（系統依樣本算）／`external`（外部給值） |
 | `ucl_management` / `lcl_management` / `cl_management` | FLOAT | 否 | 管理上限/下限/中心線 |
 | `ucl_alarm` / `lcl_alarm` / `cl_alarm` | FLOAT | 否 | 警戒上限/下限/中心線 |
 
 > **唯一鍵**: (`quant_ccm_chart_setting_id`, `entity_name`) 複合唯一。
-> **說明**: `ucl`/`lcl`/`cl` 為規格界限 (USL/LSL/CL)，可支援單邊公差（僅給 `ucl` 或僅給 `lcl`）。能力指標 (`cp`/`ca`/`cpk`/`pp`/`ppk` 等) 與 `sigma_within` 為 API 依樣本即時計算之屬性，**非本表欄位**。
+> **說明**: `x_bar` 的 `ucl`/`lcl`/`cl` 為規格界限 (USL/LSL/CL)，可支援單邊公差（僅給 `ucl` 或僅給 `lcl`）；沒給的值存 `NULL`，不補 0。能力指標 (`cp`/`ca`/`cpk`/`pp`/`ppk` 等) 只對 `x_bar` 計算，與 `sigma_within` 同為 API 依樣本即時計算之屬性，**非本表欄位**。
 
 ## 6. QuantitativeCCMEntitySample (樣本資料表 `quant_ccm_entity_samples`)
 儲存實際量測樣本值。
@@ -1045,11 +1092,13 @@ $$CL = μ$$
 | `idx` | INT | - | 是 | 樣本流水序號 (自動遞增) |
 | `samples` | TEXT | - | 是 | 以逗點分隔之樣本字串 (e.g. "1.23,1.25") |
 | `operator_name` | VARCHAR(64) | 64 | 是 | 量測人員 |
-| `part_number` | VARCHAR(128) | 128 | 是 | 冗餘儲存以便快查 (Sync from CCM) |
-| `batch_number` | VARCHAR(128) | 128 | 是 | 冗餘儲存以便快查 (Sync from CCM) |
+| `part_number` | VARCHAR(128) | 128 | 是 | 該筆樣本的料號（匯入時取該列的值） |
+| `batch_number` | VARCHAR(128) | 128 | 是 | 該筆樣本的批號（匯入時取該列的值） |
 | `category_information`| JSON | - | 是 | 快照當時之層級資訊 |
+| `inspected_at` | DATETIME | - | 否 | 檢驗時間。寫入時從計畫時間層別的字串解析一次，照字面的牆上時間存（不換算時區），截到秒；層別字串本身照原樣保留。計畫沒有時間層別時為 `NULL` |
 
-> **唯一鍵**: (`quant_ccm_entity_id`, `idx`) 複合唯一。
+> **唯一鍵**: (`quant_ccm_entity_id`, `idx`) 複合唯一。另有索引 (`quant_ccm_entity_id`, `inspected_at`, `idx`)。
+> **樣本順序**: 依 (`inspected_at`, `idx`) 排序，`NULL` 排最前；`idx` 是寫入順序，不會重新編號。
 > **`samples` 格式**: 以逗號分隔之數值字串 (e.g. `"1.23,1.25"`)，值的個數應等於對應 Sampling Setting 的 `num_of_samples`；寫入時系統會依 `num_of_digits` 自動格式化補足小數位（如設定 2 位，送入 `"1.2"` 會被存為 `"1.20"`）。統計值 (`mean_value`/`range_value`/`std_dev`/`mr_value`/`total_value`) 為 API 即時計算，非本表欄位。
 
 ## 7. QuantitativeCCMSampleAlert (異常警報表 `quant_ccm_sample_alerts`)
@@ -1087,11 +1136,11 @@ $$CL = μ$$
 | :--- | :--- | :--- | :--- |
 | `id` | VARCHAR(36) | 是 | UUID v4 (Primary Key) |
 | `quant_ccm_entity_id`| VARCHAR(36) | 是 | 所屬項目 ID |
-| `ca_upper_limit` | FLOAT | 是 | Ca 警報上限 |
-| `cp_upper_limit` | FLOAT | 是 | Cp 警報上限 |
-| `cpk_lower_limit` | FLOAT | 是 | Cpk 警報下限 |
-| `alert_upper_limit` | FLOAT | 是 | 指標通用的警報上限 |
-| `alert_lower_limit` | FLOAT | 是 | 指標通用的警報下限 |
+| `ca_upper_limit` | FLOAT | 否 | Ca 警報上限（目前只儲存） |
+| `cp_upper_limit` | FLOAT | 否 | Cp 警報上限（目前只儲存） |
+| `cpk_lower_limit` | FLOAT | 否 | Cpk 目標；監控看板讀它，`NULL`＝沒設（不當成 0） |
+| `alert_upper_limit` | FLOAT | 否 | 指標通用的警報上限（目前只儲存） |
+| `alert_lower_limit` | FLOAT | 否 | 指標通用的警報下限（目前只儲存） |
 
 ## 10. QuantitativeCCMImportPreset (匯入預設設定表 `quant_ccm_import_presets`)
 儲存匯入 UI 使用的預設設定（命名規則、綁定站別、預設界限等）。
@@ -1107,7 +1156,7 @@ $$CL = μ$$
 | `naming_keys` | JSON | - | 是 | 組裝計畫名稱的層別鍵（支援 `_part_number_`/`_batch_number_`） |
 | `composite_keys` | JSON | - | 是 | 複合比對鍵映射（目前為保留欄位） |
 | `limit_mappings` | JSON | - | 是 | 上下限欄位映射（目前為保留欄位） |
-| `timestamp_key` | VARCHAR(128) | 128 | 否 | 時間戳欄位鍵（供樣本排序） |
+| `timestamp_key` | VARCHAR(128) | 128 | 否 | 時間層別的 key；匯入新建計畫時寫進計畫的 `timestamp_key` |
 | `default_ucl` | FLOAT | - | 否 | 預設規格上限 |
 | `default_cl` | FLOAT | - | 否 | 預設規格中心線 |
 | `default_lcl` | FLOAT | - | 否 | 預設規格下限 |
@@ -1131,11 +1180,11 @@ $$CL = μ$$
 | :--- | :--- | :--- | :--- | :--- |
 | `id` | VARCHAR(36) | 36 | 是 | UUID v4 (Primary Key) |
 | `tenant_id` | VARCHAR(36) | 36 | 是 | 所屬租戶 ID (Foreign Key to `tenants`) |
-| `name` | VARCHAR(32) | 32 | 是 | 工站名稱 |
+| `name` | VARCHAR(128) | 128 | 是 | 工站名稱（All-in-One 匯入遇到辭庫沒有的站別會自動新建） |
 | `description` | VARCHAR(256) | 256 | 否 | 工站描述 |
-| `external_id` | VARCHAR(256) | 256 | 否 | 外部系統對應 ID |
+| `external_id` | VARCHAR(256) | 256 | 否 | 外部系統對應 ID（匯入自動新建的站別先填名稱） |
 
-> **唯一鍵**: (`tenant_id`, `name`) 複合唯一。
+> **唯一鍵**: (`tenant_id`, `name`) 複合唯一（同租戶內不重名；不同租戶可同名）。
 
 ## 13. Tenant (租戶/公司主檔 `tenants`)
 系統頂層結構，區分不同客戶的獨立資料空間。
@@ -1190,7 +1239,7 @@ graph TD
 
 ### 2.2 背景處理 (Background Task)
 - **Data Validator**: 負責根據 JSON Schema 檢核資料格式。
-- **資料庫檢核 (Upsert 邏輯)**: 系統以 **`name`（由 naming 層別鍵組成）+ `station` + `tenant_id` + `department_id`** 作為匹配鍵，自動判斷計畫 (CCM) 是否已存在，若無則建立；`station` 為**必填**，`part_number`／`batch_number` 為**選填**。項目 (Entity) 則依 `characteristic_name` 匹配/建立，確保資料錄入之完整性。
+- **資料庫檢核 (Upsert 邏輯)**: 系統以 **`name`（由 naming 層別鍵組成）+ `station` + `tenant_id` + `department_id`** 作為匹配鍵，自動判斷計畫 (CCM) 是否已存在，若無則建立；沒有匯入設定時 `station` 為**必填**；`part_number`／`batch_number` 為**必填**（可由層別 `料號`／`批號` 自動抽出）。整批在同一個 transaction 寫入，任何一列出錯整批回滾。項目 (Entity) 則依 `characteristic_name` 匹配/建立，確保資料錄入之完整性。
 
 ### 2.3 計算與判定 (Logic Layer)
 - **統計常數計算**: 系統自動根據樣本數選擇對應的常數（d2, c4 等）進行 $\sigma$ (Sigma) 計算。
@@ -1216,7 +1265,7 @@ graph TD
 | **QUANT_CCM_ENTITIES** | **管制項目設定表** | 每個計畫下的具體檢測項目（如：鎳厚度、拉力值）。 |
 | **QUANT_NELSON_RULES_SETTINGS** | **Nelson Rules 設定表** | 針對特定計畫啟用的異常判定規則 (Rule 1-8)。 |
 | **QUANT_CCM_CHART_SETTINGS** | **管制圖配置表** | 定義項目使用的管制圖類型（X-bar R 等）與子組大小。 |
-| **QUANT_CCM_CHART_LIMITS** | **管制界限/規格表** | 儲存計算出的 UCL/LSL 管制界限與 USL/LSL 規格界限。 |
+| **QUANT_CCM_CHART_LIMITS** | **管制界限/規格表** | 儲存計算出的 UCL/LCL 管制界限與 USL/LSL 規格界限。 |
 | **QUANT_CCM_SAMPLING_SETTINGS** | **抽樣設定表** | 每個項目的抽樣數、精度、頻率與方法。 |
 | **QUANT_CCM_ALERT_SETTINGS** | **指標警報閾值表** | 每個項目的 Ca/Cp/Cpk 等指標警報觸發閾值。 |
 | **QUANT_CCM_ENTITY_SAMPLES** | **樣本量測數據表** | 實際收集到的數據點，與項目關聯。 |
@@ -1266,6 +1315,15 @@ erDiagram
 - 當一筆**樣本數據 (Sample)** 被存入時，系統會去比對**管制圖設定**與 **Nelson Rules**。
 - 若判定異常，會同時在**異常警報表 (Alerts)** 產生紀錄，該紀錄會同時標註是哪個「樣本」在「哪個項目」中發生了什麼樣的「規則違反」。
 
+### 3.4 時間層別與樣本順序 (Time Layer)
+- **計畫 → 樣本**：計畫的 `timestamp_key` 指定哪一個層別是檢驗時間。樣本寫入時，系統從該層別的字串解析出 `inspected_at` 存在樣本上（不換算時區，截到秒）。這是欄位值的對應，不是外鍵。
+- **樣本順序**：同一項目的樣本依 (`inspected_at`, `idx`) 排列；計畫沒有時間層別時就是 `idx` 的順序。
+- **鎖定**：計畫有樣本後不能改 `timestamp_key`；項目有樣本後不能改管制圖的 `chart_type` 與 `subgroup_size`。
+
+### 3.5 計畫的識別 (Plan Identity)
+- `quant_ccms` 沒有名稱唯一鍵。All-in-One 匯入以 `tenant_id` + `name` + `station` + `department_id` 判斷是寫進既有計畫還是新建；項目再以 `characteristic_name` 在計畫內比對。
+- `stations` 以 (`tenant_id`, `name`) 唯一。計畫的 `station` 存的是站別**名稱**快照，不是外鍵，所以站別辭庫刪掉後計畫仍保留名稱。
+
 ## 4. 外鍵關聯索引 (Foreign Keys)
 
 | 從資料表 (From) | 欄位 (FK) | 至資料表 (To) | 關聯意義 |
@@ -1313,6 +1371,7 @@ erDiagram
 | 11 | **Export 匯出** | Excel 匯出（v1 / v2） |
 | 12 | **Import Presets 匯入預設** | 匯入預設設定（命名鍵、綁定站別、預設界限等） |
 | 13 | **Permissions 權限** | SPC 角色權限查詢與管理 |
+| 14 | **Dictionary 辭庫** | 站別、單位、產品等辭庫的關鍵字搜尋與批量刪除（Base Path 不同，見 §3.14） |
 
 ### 1.2 資源層級
 
@@ -1362,7 +1421,7 @@ Quantitative CCM（管制計畫）
 - 一般使用者**只能存取自己部門**的資料；跨部門資料不會出現在清單，存取會被拒。
 - **精確比對**：部門比對為精確相等。既有 `department_id` 為 NULL 的歷史資料，對「已設定部門」的使用者**不可見**；無部門的使用者則只看得到 NULL 記錄。遷移上線前若要保留歷史資料可見，需先回填 `department_id`。
 - 具跨部門讀取權限者（系統最高層級）方可讀取所有部門資料。
-- **例外**：能力分析／樣本子集分析端點（§3.7 的 capability、capability/count、recommended-limits）**僅做租戶隔離、刻意不套部門可見性**，跨部門的 `entity_id` 亦可查詢成功。
+- 能力分析端點（§3.7 的 capability、capability/count、recommended-limits）跟樣本清單一樣套用部門可見範圍，看不到的 `entity_id` 回 `404`。
 - 因此「查不到某筆資料」或「回傳清單較少」可能是部門隔離所致，並非資料不存在。
 
 ---
@@ -1390,10 +1449,17 @@ Quantitative CCM（管制計畫）
   "spec": "10.0±0.5",
   "station": "Station-A",
   "category_information": { "線別": "A線", "班別": "早班" },
-  "chatroom_ids": ["chatroom-uuid"]
+  "chatroom_ids": ["chatroom-uuid"],
+  "timestamp_key": "檢驗時間"
 }
 ```
 > `source` 為列舉：`api` / `mqtt` / `manual`。`category_information` 此處為**物件**（鍵值對）。
+>
+> **時間層別 `timestamp_key`**（選填）：指定哪一個層別是檢驗時間。省略、`null` 或空白＝這個計畫沒有時間層別。有時間層別時，每一筆樣本都要帶得出合法的檢驗時間（格式見 [§3.10 時間格式](#import-time-format)）。計畫**有樣本後就不能改** `timestamp_key`，改了回 `422 TIMESTAMP_KEY_LOCKED`；回傳的 `timestamp_key_editable` 表示目前能不能改。
+>
+> **計畫的識別**：資料庫對計畫名稱**沒有唯一限制**，`POST /` 可以建出同名計畫。All-in-One 匯入找既有計畫時，比對的是「同租戶 + 計畫名稱 + 站別 + 匯入者的部門」，四者都相同才寫進同一個計畫。
+>
+> **計畫清單 `GET /`、`GET /count`**：可帶 `keyword`（也會比對樣本的料號、批號）、`station`、`control_item`、`chart_type` 篩選；`GET /` 另可帶 `sort_by`（`created_at` 預設、`updated_at`、`samples_updated_at`、`sample_group_count`、`name`、`station`）。清單的 `updated_at` 是設定最後變動時間，`samples_updated_at` 是樣本最後變動時間。
 
 **Response**（`QuantitativeCCMInfo`，節錄）：
 ```json
@@ -1431,6 +1497,17 @@ Quantitative CCM（管制計畫）
 }
 ```
 
+> **量測單位 `measurement_unit` 選填**：
+>
+> | 寫法 | 建立 | 更新（PUT） |
+> | :--- | :--- | :--- |
+> | 省略 | 存 `null` | 不改 |
+> | `null` | 存 `null` | 清空（存 `null`） |
+> | 空白字串 | 存 `null` | 清空（存 `null`） |
+> | 有值 | 存該值 | 改成該值 |
+>
+> All-in-One 匯入新建的管制項目，單位一律是 `null`，之後再到設定頁從單位辭庫挑。
+
 **建立 Entity（含所有設定）— Request**（`CreateQuantitativeCCMEntityWithSettingsPayload`）：
 ```json
 {
@@ -1466,6 +1543,8 @@ Quantitative CCM（管制計畫）
 { "entity_ids": ["entity-id-1", "entity-id-2", "entity-id-3"] }
 ```
 
+> Entity 回傳另含 `chart_setting_editable`（沒有樣本時才是 `true`）、`inferred_chart_type`／`inferred_subgroup_size`（依現有樣本推出的圖型與 n；沒有樣本或樣本的 n 不一致時是 `null`）。
+>
 > Entity 回傳（`QuantitativeCCMEntityInfo`）含彙總統計：`total_samples_count`、`samples_mean_avg`（X̄̄）、`samples_overall_mean`、`samples_overall_std_dev`、`samples_range_avg`（R̄）、`samples_std_dev_avg`（S̄）、`samples_mr_avg`（MR̄），及巢狀 `chart_settings`/`sampling_settings`/`alert_settings`。
 
 ---
@@ -1491,6 +1570,8 @@ Quantitative CCM（管制計畫）
 > - `x_bar_mr`：X̄-MR 圖（n=1）
 > - `x_bar_r`：X̄-R 圖（2≤n≤10）
 > - `x_bar_s`：X̄-S 圖（n>10）
+>
+> **有樣本後鎖住圖型與 n**：管制項目一旦有樣本，`PUT` 改 `chart_type` 或 `subgroup_size` 會回 `422 CHART_SETTING_LOCKED`（界限仍可改）。要換 n，請建新的管制項目。對已有樣本的管制項目**新建**管制圖設定時，圖型和 n 必須跟樣本推出來的一樣，否則回 `CHART_SETTING_MISMATCH`。
 
 **建立 Chart Limit — Request**（`CreateQuantitativeCCMChartLimitPayload`）：
 ```json
@@ -1506,7 +1587,9 @@ Quantitative CCM（管制計畫）
 >
 > **公差類型**：雙邊（同時給 `ucl`+`lcl`）、上單邊（只給 `ucl`）、下單邊（只給 `lcl`）。
 >
-> **能力指標**：Chart Limit 回傳（`QuantitativeCCMChartLimitInfo`）會依樣本自動計算 `sigma_within` 與 `cp/ca/cpu/cpl/cpk/pp/ppu/ppl/ppk`（不適用時為 `null`）。詳見 §3.7 能力分析。
+> **更新界限的三種寫法**（`x_bar`、`moving_range`、`std_dev`）：省略＝保留原值，`null`＝清空，數值＝更新。`range` 照它的 `source_mode`（`auto` 系統依樣本自動算／`external` 用外部給的值）規則，`null` 視同省略。建立時沒帶的值存 `null`，不補 0。
+>
+> **能力指標**：Chart Limit 回傳（`QuantitativeCCMChartLimitInfo`）會依樣本自動計算 `sigma_within` 與 `cp/ca/cpu/cpl/cpk/pp/ppu/ppl/ppk`。只有 `x_bar` 那筆的 `ucl`/`cl`/`lcl` 是規格界限，所以只有 `x_bar` 有能力指標；`range`／`std_dev`／`moving_range` 存的是該圖的管制界限，能力指標一律是 `null`。詳見 §3.7 能力分析。
 
 ---
 
@@ -1536,13 +1619,15 @@ Quantitative CCM（管制計畫）
 | 3 | PUT | `.../alert-settings/{setting_id}` | 更新 |
 | 4 | DELETE | `.../alert-settings/{setting_id}` | 刪除 |
 
-**Request**（建立時 5 欄皆必填）：
+**Request**（5 欄皆選填，省略或 `null` 存成 `null`，不補 0）：
 ```json
 {
   "ca_upper_limit": 10.0, "cp_upper_limit": 2.0, "cpk_lower_limit": 1.33,
   "alert_upper_limit": 10.8, "alert_lower_limit": 9.2
 }
 ```
+> 更新（PUT）同樣三種寫法：省略＝不改，`null`＝清空，數值＝更新。
+> `cpk_lower_limit` 是 **Cpk 目標**，監控看板拿它判斷 Cpk 是否達標；值是 `null` 時當成「沒設 Cpk 目標」，不會當成 0，也不會報設定錯誤。其餘 4 欄目前只儲存與回傳，沒有計算、匯出或監控會讀。
 
 ---
 
@@ -1560,6 +1645,14 @@ Quantitative CCM（管制計畫）
 
 **GET 查詢參數**：`offset`、`limit`（≤100）、`order`（asc\|desc）、`start_date`、`end_date`（YYYY-MM-DD）。
 
+> **樣本順序**：同一管制項目的樣本依 `(inspected_at, idx)` 排序，也就是先比檢驗時間，同一時間再比寫入順序 `idx`。計畫沒有時間層別時，`inspected_at` 都是 `null`，順序就是 `idx`。`idx` 寫入後不會重新編號。樣本清單、計數、能力分析、建議界限、匯出、Nelson 判定、MR 計算都用這個順序。
+>
+> **日期篩選**：`start_date`／`end_date`（含當日）在計畫有時間層別時比對 `inspected_at`（檢驗時間），沒有時比對 `created_at`（寫入時間）。
+>
+> **沒有時間層別的計畫以 UTC 計**：`created_at` 是資料寫入資料庫的時間，以 UTC 計，比台灣時間慢 8 小時。這類計畫用 `start_date`／`end_date` 篩選、或看匯出的日期列時，台灣時間 00:00–08:00 寫入的資料會算在前一天。要以台灣時間（或工廠當地時間）為準，請設定時間層別（例如 `檢驗時間`），日期篩選和匯出就改用檢驗時間。
+>
+> **補進舊時間的樣本**：新寫入的樣本檢驗時間比既有樣本早，或 `PUT` 改了某筆的檢驗時間，系統會重算它後面受影響樣本的警報（Nelson 與警戒界限）。這次重算不發聊天室通知。
+
 **建立單一樣本 — Request**（`CreateQuantitativeCCMEntitySamplePayload`）：
 ```json
 {
@@ -1569,6 +1662,21 @@ Quantitative CCM（管制計畫）
 }
 ```
 > **注意**：此端點 `samples` 為**數值陣列**（與 all-in-one 的字串陣列不同）。`category_information` 可選，提供時覆寫父 CCM 的層別。建立前須先設定 Sampling Setting。
+>
+> **`inspected_at`**（建立、批量建立、更新皆可帶）：直接給檢驗時間，系統會把它寫進時間層別的字串（`YYYY-MM-DD HH:MM:SS`），帶的時區 offset 直接丟掉、不換算。省略時從 `category_information` 的時間層別解析。計畫有時間層別但兩邊都沒有時間回 `422 INSPECTED_AT_REQUIRED`，解析不了回 `422 INSPECTED_AT_INVALID`；計畫沒有時間層別卻帶了回 `422 INSPECTED_AT_NOT_ALLOWED`。
+
+**更新樣本 — Request**（`UpdateQuantitativeCCMEntitySamplePayload`，全部選填，省略＝不改）：
+```json
+{
+  "samples": [9.85, 9.84, 9.86, 9.83, 9.85],
+  "part_number": "PN-001",
+  "batch_number": "BN-2026",
+  "operator_name": "張小明",
+  "category_information": { "線別": "B線" },
+  "inspected_at": "2026-10-20 08:30:00"
+}
+```
+> `category_information` 是合併：帶的 key 覆蓋，沒帶的 key 保留。
 
 **批量建立 — Request**（`BulkCreateQuantitativeCCMEntitySamplePayload`）：
 ```json
@@ -1580,7 +1688,7 @@ Quantitative CCM（管制計畫）
 }
 ```
 
-**樣本回傳**（`QuantitativeCCMEntitySampleInfo`）含 `mean_value`、`range_value`、`std_dev`、`mr_value`、`total_value`、`idx` 及 `part_number`/`batch_number`/`category_information`（由 CCM 複製）。
+**樣本回傳**（`QuantitativeCCMEntitySampleInfo`）含 `mean_value`、`range_value`、`std_dev`、`mr_value`、`total_value`、`idx`、`inspected_at`（不帶時區的牆上時間；沒有時間層別時是 `null`）及 `part_number`/`batch_number`/`category_information`。
 
 **Category Values 回傳**（`CategoryUniqueValuesResponse`）：
 ```json
@@ -1593,7 +1701,7 @@ Quantitative CCM（管制計畫）
 
 依「篩選後的樣本集」計算製程能力指標。
 
-> **隔離注意**：能力分析端點僅租戶層級隔離、**不受部門隔離**（見 §2.0.2 例外），跨部門 `entity_id` 亦可查詢成功。
+> **隔離**：能力分析端點跟樣本清單一樣套用部門可見範圍（見 §2.0.2），看不到的 `entity_id` 回 `404`。
 
 | # | Method | Path | 說明 |
 | :--- | :--- | :--- | :--- |
@@ -1688,38 +1796,68 @@ Quantitative CCM（管制計畫）
 
 | # | Method | Path | 說明 |
 | :--- | :--- | :--- | :--- |
-| 1 | POST | `/all-in-one` | 提交匯入任務（`202 Accepted`，回 `task_id`） |
+| 1 | POST | `/all-in-one` | 提交匯入任務（`202 Accepted`，回 `task_id`；逐列檢查有錯回 `400`） |
 | 2 | GET | `/all-in-one/{task_id}` | 查詢任務狀態 |
-| 3 | POST | `/all-in-one/compare` | 規格界限比對整併預覽（無狀態，不寫入） |
+| 3 | POST | `/all-in-one/compare` | 匯入預覽（不寫入）：計畫名、去向、界限、逐列錯誤、會新增的辭庫名稱 |
+
+**全有或全無**：一次請求最多 **100,000 列**，整個請求是一個 transaction。任何一列或任何一個計畫出錯，**整批都不寫入**，包括已經處理完的其他計畫。資料要分批送時，每批各自全有或全無。
 
 **提交匯入 — Request**（`BulkAllInOnePayload`）：
 ```json
 {
   "preset_id": null,
+  "timestamp_key": "檢驗時間",
   "items": [
     {
+      "row_number": 2,
       "characteristic_name": "鎳層厚度",
       "station": "電鍍",
       "part_number": "PN-001",
       "batch_number": "BN-2026",
       "category_information": [
-        { "key": "線別", "value": "A線", "naming": true, "order": 1 }
+        { "key": "線別", "value": "A線", "naming": true, "order": 1 },
+        { "key": "檢驗時間", "value": "2026-10-20 08:30:00", "naming": false, "order": 2 }
       ],
-      "samples": ["9.85", "9.84", "9.86", "9.83", "9.85"],
-      "ucl": 10.5, "cl": 10.0, "lcl": 9.5
+      "samples": ["9.85", "9.84", "9.86", "9.83", "9.85"]
     }
-  ]
+  ],
+  "settings": [
+    {
+      "plan_name": "A線",
+      "station": "電鍍",
+      "characteristic_name": "鎳層厚度",
+      "limits": [
+        { "entity_name": "x_bar", "ucl": 10.5, "cl": 10.0, "lcl": 9.5 },
+        { "entity_name": "range", "source_mode": "auto" }
+      ]
+    }
+  ],
+  "nelson_rules": { "nelson_rules_1": { "n": 1 }, "nelson_rules_2": { "n": 9, "side": "both" } }
 }
 ```
 
 > **欄位重點**（`AllInOnePayload`）：
-> - `characteristic_name`、`station`、`category_information`、`samples` **為必填**（`station` 為新增必填欄）。
-> - `part_number`、`batch_number` 為選填。
-> - `ucl`/`cl`/`lcl` 為選填規格界限，可於匯入時直接帶入。
-> - `samples` 為**字串陣列**（以字串傳遞以避免浮點誤差、保留數值原樣），至少 1 筆。詳見下方「精度自動推斷」。
-> - `station` 長度 1–128 字元、前後空白會被去除；**恆為必填**。若使用綁定站別的 `preset_id`，該 preset 的站別會**覆寫**此處送出的 `station`。
-> - `BulkAllInOnePayload.preset_id` 選填；提供時套用該匯入預設（命名鍵、綁定站別等），否則走 `naming=true` 邏輯。
-> - **自動抽出料號/批號**：若 `category_information` 含鍵 `料號`/`part_number` 或 `批號`/`batch_number`，系統會將其值填入 `part_number`/`batch_number`，並**從層別清單移除**（不再作為一般層別）。
+> - **必填**：`characteristic_name`、`part_number`、`batch_number`、`category_information`、`samples`。其中 `part_number`、`batch_number` 可以直接帶欄位，也可以放在層別裡讓系統抽出（下一點）；兩種都沒有或是空白，該列回 `required_blank`。
+> - **自動抽出料號/批號**：`category_information` 裡 key 是 `料號`／`part_number` 的層別，值會填進 `part_number`；key 是 `批號`／`batch_number` 的，填進 `batch_number`。請求本身有帶 `part_number`／`batch_number` 時以請求為準。這兩個層別抽出後**從層別清單移除**，不再當一般層別存。
+> - **站別 `station`**：最長 128 字元，前後空白會去掉。空白或沒帶時用匯入設定（`preset_id`）綁的站別；沒有匯入設定時必填。有值但跟匯入設定的站別不同，該列回 `station` 錯誤，整批不寫入。
+> - **計畫命名**：沒有用匯入設定時，每列至少要有一個 `naming=true` 的層別，否則回 `naming_missing`。計畫名稱是各命名層別的值（只去頭尾空白）用 `_` 連接，空白的段寫成「（空白）」，超過 128 字元截斷。
+> - `samples` 為**字串陣列**（以字串傳遞以避免浮點誤差、保留數值原樣）。空白、不是數字、同計畫同管制項目內樣本數跟多數不同，都會列在 `row_errors`。詳見下方「精度自動推斷」。
+> - `row_number`（選填）：使用者在 Excel 看到的列號，後端不解讀，回錯誤時原樣帶回。
+> - 扁平界限欄位 `ucl`/`cl`/`lcl`/`ucl_management`/`cl_management`/`lcl_management`/`range_*` 仍接受，但已 deprecated，請改用 `settings[]`；兩者不能同時用。
+>
+> **根物件**（`BulkAllInOnePayload`）其他欄位：
+> - `preset_id`（選填）：套用匯入設定的命名鍵、綁定站別、R 圖模式、預設界限、時間層別。
+> - `timestamp_key`（選填）：哪一個層別是檢驗時間。每個計畫依序取：既有計畫自己存的值（含 `null`）→ 匯入設定的值 → 這個欄位。新建的計畫把取到的值存起來。計畫有時間層別時，每列這個層別都必填且要能解析，否則回 `time_blank`／`time_invalid`。
+> - `date_filter_key`（選填）：前端設了「匯入時間區間」時，用來篩選的層別。有送時每列這欄都必填且要能解析，否則回 `date_filter_blank`／`date_filter_invalid`。只檢查，不改計畫的時間層別。
+> - `settings[]`（選填）：每個管制項目一筆界限，以 `plan_name` + `station` + `characteristic_name` 對應（值可直接用 compare 回傳的）。`limits[]` 的寫法同管制圖設定的更新：省略＝保留，`null`＝清空，數值＝更新。圖型仍由 n 推出，`entity_name` 只能是 `x_bar` 和該圖型的副圖。每筆都要對得到 `items` 裡的管制項目，對不到回 `400`。
+> - `nelson_rules`（選填）：**這次新建**的計畫要用的 Nelson 規則，格式同 §3.9。沒送或 `null` 時新計畫只開規則 1（n=1）；送 `{}` 建一份全關的設定。規則在樣本寫完後才建立，所以第一次匯入的歷史資料不會產生 Nelson 警報。既有計畫的設定不動。
+>
+> **匯入時會自動做的事**：
+> - **建立缺少的辭庫名稱**：站別、層別名稱（`category_information` 的 key，不含料號、批號）、管制項目名稱在辭庫裡找不到時，會在同一個 transaction 裡新建。新站別的 `external_id` 先填名稱；新層別不放進任何群組。層別的值、料號、批號不建。
+> - 新管制項目的單位是 `null`；沒給樣本頻率、抽樣方法時存空字串。
+> - 每筆樣本的 `operator_name` 是匯入者的 TeamSync 暱稱。
+> - 有樣本的管制項目一定會有管制圖設定（依 n 建立），沒給的界限是 `null`，不補 0。
+> - 匯入到既有的管制項目時，樣本的 n 必須跟已存的一樣，否則失敗，需建新的管制項目。
 
 **自動圖型判定**：不需指定 chart_type，系統依每筆 `samples` 長度 `n` 自動決定，並自動推斷小數位數。
 
@@ -1729,14 +1867,56 @@ Quantitative CCM（管制計畫）
 | `2 ≤ n ≤ 10` | X̄-R | `range` |
 | `n > 10` | X̄-S | `std_dev` |
 
-> 同一 `characteristic_name` 單次呼叫內的 `samples` 長度須一致，否則回 `Inconsistent sample sizes`。
+> 同一計畫同一 `characteristic_name` 在單次呼叫內的 `samples` 長度須一致，不一致的列會以 `sample_count` 列在 `row_errors`。
+
+#### 時間格式 (Import Time Format) {#import-time-format}
+
+時間層別（`timestamp_key`）和 `date_filter_key` 的值都用同一套規則解析，網頁前端也是同一套：
+
+| 項目 | 規則 |
+| :--- | :--- |
+| 日期 | **年在前**：`YYYY-MM-DD`、`YYYY/MM/DD`、`YYYY-M-D`、`YYYY/M/D`。月日要一起補零或一起不補零（`2026-6-7` 可，`2026-6-07` 不可）。年份 0100–9999。 |
+| 時間 | 可省略（只有日期）。有時間時用空格或 `T` 接，24 小時制，小時可不補零，**分、秒都要兩位，秒必填**；可帶 3 位毫秒。 |
+| 不接受 | 日／月在前、2 位數年、12 小時制、缺秒、時區 offset（如 `+08:00`）。只有 `T` 寫法可以在結尾帶字面的 `Z`。 |
+| 時區 | **不做任何時區換算**。字串寫幾點就存幾點（等於當成工廠當地時間），不會當成 UTC，也不會轉成台灣時間。結尾的 `Z` 只是被接受，不代表 UTC。 |
+| 精度 | 存進 `inspected_at` 時**截到秒**（毫秒直接捨去，不進位）。層別字串本身照原樣保存。 |
+
+例：`2026-10-20 08:30:00`、`2026/10/20 8:30:00`、`2026-10-20T08:30:00.123`、`2026-10-20` 都可以；`10/20/2026 08:30:00`、`2026-10-20 08:30`、`2026-10-20 08:30:00+08:00` 不行。
+
+> **跟監控 API 的區別**：上面是「匯入時間」的規則。監控（monitoring）API 回傳的時間欄位（例如 `created_at`、`as_of`）是系統時間，**以 UTC 輸出**（ISO 8601，結尾 `Z`），而且監控用的是樣本的寫入時間 `created_at`，不是檢驗時間。兩者不要混用：匯入的檢驗時間不要先轉成 UTC。
 
 #### 精度自動推斷 (Precision Inference) {#precision-inference}
 
-匯入時系統會掃描該次全部 `samples` 字串，取小數點後**有效位數（去除尾端 0）的最大值**作為該計畫的小數位數（`num_of_digits`），後續統計計算與顯示皆以此精度為準。
+匯入時系統會掃描該次同一計畫、同一管制項目的全部 `samples` 字串，取小數點後**有效位數（去除尾端 0）的最大值**作為該管制項目的小數位數（`num_of_digits`），後續統計計算與顯示皆以此精度為準。只有新建管制項目（或該項目還沒有抽樣設定）時才設定；匯入到已有抽樣設定的管制項目，不會改它的小數位數。
 
 - 例：整批最精細為 `"1.251"` → 3 位；`"1.250"` 會被視為 **2 位**（尾端 0 不計入）。若需固定位數，請確保資料中確有該精度的值。
 - 以字串（而非數值）傳遞，可避免浮點解析誤差（如 `1.24999999`）影響 Cp/Cpk 統計。
+
+**逐列錯誤 — `POST /all-in-one` 的 `400`**：提交時先跑跟 compare 同一套逐列檢查，有任何錯誤就不建立任務、直接回：
+```json
+{
+  "detail": {
+    "code": "IMPORT_ROW_ERRORS",
+    "message": "有問題的列 2 筆，整批沒有匯入",
+    "row_errors": [
+      { "row_number": 5, "spc_row_index": 3, "column": "產品料號", "value": null, "code": "required_blank", "reason": "必填欄空白" },
+      { "row_number": 7, "spc_row_index": 5, "column": "檢驗時間", "value": "10/20/2026", "code": "time_invalid", "reason": "時間格式認不得，請用年在前的日期；有時間時秒必填" }
+    ]
+  }
+}
+```
+
+| `code` | 意思 |
+| :--- | :--- |
+| `required_blank` | 必填欄空白（產品料號、產品批號、管制項目、樣本值） |
+| `station` | 站別空白且匯入設定沒綁站別，或跟匯入設定的站別不同 |
+| `naming_missing` | 沒有匯入設定，且該列沒有任何 `naming=true` 的層別 |
+| `sample_not_number` | 樣本不是數字 |
+| `sample_count` | 樣本數跟同計畫同管制項目的多數不同 |
+| `time_blank` / `time_invalid` | 計畫有時間層別，但這列的時間空白／格式不對 |
+| `date_filter_blank` / `date_filter_invalid` | 有送 `date_filter_key`，但這列那欄空白／格式不對 |
+
+> 其他 `400`（例如 `settings[]` 對不到 `items`）的 `detail` 仍是字串。逐列檢查通過、背景處理時才發現的錯誤（例如樣本的 n 跟既有管制項目不同），任務狀態會是 `failed`，`errors[]` 結尾是 `nothing was imported`。
 
 **查詢任務狀態 — Response**：
 ```json
@@ -1753,8 +1933,12 @@ Quantitative CCM（管制計畫）
 | `completed` | 成功 |
 | `failed` | 失敗（詳見 `errors`） |
 
-**比對預覽 — Request**（`CompareAllInOnePayload`）：用於將 SPC 匯入資料與 TeamSync 規格表進行界限映射整併的**預覽**（不寫入資料）。主要欄位：`import_items`（同 all-in-one items）、`teamsync_table_rows`（前端已扁平化的規格列）、`composite_keys`（複合比對鍵映射）、`limit_mappings`（上下限欄位映射）、`naming_keys`（組裝計畫名稱的層別鍵）。
-**Response**（`CompareResponse`）：`comparisons[]`（`PlanCompareResult`：`plan_name`、`station`、`characteristic_name`、映射後 `ucl`/`cl`/`lcl`、`samples_count`、`source_rows` 明細）。
+**比對預覽 — Request**（`CompareAllInOnePayload`）：預覽匯入結果，**不寫入**。命名、站別、時間層別規則跟正式匯入相同，`preset_id`、`timestamp_key`、`date_filter_key` 請跟正式匯入送一樣的值。主要欄位：`import_items`（必填，同 all-in-one items）；沒有界限來源時，`teamsync_table_rows`、`composite_keys`、`limit_mappings` 都可省略；`naming_keys` 只用來檢查，跟每列 `naming=true` 的鍵或順序不一致時回 `422`。
+**Response**（`CompareResponse`）：
+- `comparisons[]`（`PlanCompareResult`）：每個「計畫 + 站別 + 管制項目」一筆，含 `plan_name`、`station`、`characteristic_name`、`destination`（`new` 新建／`existing` 寫進既有計畫，含 `plan_id` 與既有樣本數）、`timestamp_key`、`limits[]`（可原樣當 `settings[].limits[]` 送回）、`samples_count`、`source_rows`。
+- `rows[]`：每一列輸入一筆，標出它會進哪個計畫（`comparison_index`）。站別有錯或管制項目空白的列歸不到計畫，不在這裡。
+- `row_errors[]`：**列出每一列的每個錯誤**（一列可以有多筆），依 `row_number` 排序，格式同上方 `IMPORT_ROW_ERRORS`。有任何一筆，正式匯入就會回 `400`。
+- `new_dictionary_items`：這次匯入會新增到辭庫的 `stations`、`categories`、`control_characteristics`，用來在送出前抓打錯的名字。
 
 ---
 
@@ -1770,6 +1954,12 @@ Quantitative CCM（管制計畫）
 **查詢參數**：`start_date`、`end_date`、`category_filters`（JSON 層別篩選）。
 **回應**：`application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`。
 > v2 相對 v1 加入資料去重（重複量測列合併），適合避免重複資料造成的統計失真。
+>
+> **v2 匯出內容**：
+> - 樣本依 `(inspected_at, idx)` 排序。日期列印的是檢驗時間（計畫有時間層別時），沒有時間層別時印寫入時間 `created_at`（UTC，見 §3.6 日期篩選）。
+> - X̄-R、X̄-S 圖有「審核者」列，內容取每筆樣本層別裡 key 為 `審核者` 的值（跟 X̄-MR 的「機台」列同樣做法）；X̄-MR 沒有審核者列。
+> - X̄-S 圖印 X̄-S 的常數表 `n`／`c4`／`B3`／`B4`／`A3`（列出到該計畫 n 為止的 9 個子組大小，例如 n=20 印 12–20）；X̄-R、X̄-MR 維持原本的常數。
+> - 「總組數」印該頁實際的組數，不再固定 25。
 
 ---
 
@@ -1798,7 +1988,7 @@ Quantitative CCM（管制計畫）
 }
 ```
 > `naming_keys` **必填且至少 1 個鍵**（空陣列回 `422`）；支援特殊符 `_part_number_`、`_batch_number_`。
-> `timestamp_key`：指定後，匯入時系統依該層別欄位的時間值排序決定樣本順序（`idx`）；**不含時區的時間一律視為 UTC**；無法解析的非空時間值會使該計畫匯入失敗。
+> `timestamp_key`：匯入時新建的計畫用它當時間層別（既有計畫保留自己的）。時間格式與「不做時區換算」的規則見 [§3.10 時間格式](#import-time-format)；空白或解析不了的時間會列在 `row_errors`，整批不寫入。
 > `composite_keys`/`limit_mappings` 目前為保留欄位（僅儲存與回傳）。
 
 ---
@@ -1831,6 +2021,39 @@ Quantitative CCM（管制計畫）
 
 ---
 
+### 3.14 Dictionary 辭庫：搜尋與批量刪除
+
+> **Base Path**：`/private`（不在 `/private/ccm/quantitative` 底下）。
+
+| # | Method | Path | 說明 |
+| :--- | :--- | :--- | :--- |
+| 1 | POST | `/station/bulk-delete` | 批量刪除站別 |
+| 2 | POST | `/unit/bulk-delete` | 批量刪除量測單位 |
+| 3 | POST | `/standard/bulk-delete` | 批量刪除檢測標準 |
+| 4 | POST | `/product/bulk-delete` | 批量刪除產品 |
+| 5 | POST | `/qc_plan/group/bulk-delete` | 批量刪除檔案群組 |
+| 6 | POST | `/spc_entity/entity/bulk-delete` | 批量刪除 SPC 實體（層別、管制項目等） |
+| 7 | POST | `/spc_entity/group/bulk-delete` | 批量刪除 SPC 實體群組 |
+| 8 | POST | `/spc_entity/group/{group_id}/entities/bulk-remove` | 把實體移出某個群組（實體本身和它的其他群組不動） |
+
+**Request**，兩種模式擇一：
+```json
+{ "ids": ["id-1", "id-2"] }
+```
+```json
+{ "all": true, "filter": { "keyword": "電鍍" }, "expected_count": 12 }
+```
+- `ids`：逐筆。任何一筆找不到就整批不做，回 `404`，`detail.missing_ids` 列出找不到的。
+- `all`：刪除 `filter` 篩出的全部。`filter` 跟列表的查詢參數同義（實體與實體群組另需 `group_type`，實體可帶 `group_id`）。`expected_count` 是畫面上看到的筆數，後端算出的不同就回 `409 count_mismatch`，什麼都不做。
+- 一律全有或全無：有任何一筆被擋（例如站別被匯入設定綁定、群組裡還有實體、單位被檢測標準使用），回 `409 bulk_blocked` 並逐筆列出，整批不刪。
+- **Response**：`{ "deleted": 12 }`。
+
+**關鍵字搜尋**：站別、單位、檢測標準、產品、檔案群組的列表與 `/count` 可帶 `keyword`，不分大小寫部分比對（產品與檔案群組比對任一欄位值）；`%`、`_` 照字面比對。
+
+> **單筆刪除的限制**（批量同樣適用）：站別被匯入設定綁定時不能刪也不能改名（`409`，列出綁定的匯入設定）；只被計畫用到的站別可以刪，計畫保留站別名稱。群組裡還有實體時不能刪。單位被檢測標準使用時不能刪。
+
+---
+
 ## 第四部分：調用情境指南
 
 ### 4.1 情境 A：逐步建立並匯入（Method 1）
@@ -1845,19 +2068,22 @@ Quantitative CCM（管制計畫）
 
 | 順序 | API | 說明 |
 | :--- | :--- | :--- |
-| 1 | `POST /all-in-one` | 提交匯入任務（需含 `station`） |
+| 1 | `POST /all-in-one` | 提交匯入任務（可先用 `POST /all-in-one/compare` 預覽） |
 | 2 | `GET /all-in-one/{task_id}` | 輪詢任務狀態 |
 
 > 可執行程式碼範例見 [11 對接快速指南](#doc-11)。
 
-### 4.3 情境 C：修正量測值
+### 4.3 情境 C：修正已匯入的資料
 
-| 順序 | API | 說明 |
+**重新匯入不會覆蓋舊資料**：All-in-One 對既有計畫只會追加樣本，不會依料號、批號或時間取代舊的樣本。修正前先挑對方法：
+
+| 情況 | API | 說明 |
 | :--- | :--- | :--- |
-| 1 | `GET .../samples` | 找到要修正的 `sample_id` |
-| 2 | `PUT .../samples/{sample_id}` | 修正樣本值（系統重算統計） |
+| 少數幾筆內容錯了 | `GET .../samples` 找到 `sample_id` → `PUT .../samples/{sample_id}` | 可改 `samples`、`part_number`、`batch_number`、`operator_name`、`category_information`（合併）、`inspected_at`；系統重算統計，改了值或檢驗時間會重判後面樣本的警報 |
+| 少數幾筆不該存在 | `DELETE .../samples/{sample_id}` | 逐筆硬刪除，沒有批量刪樣本的 API |
+| 整個計畫都匯錯 | `DELETE /{ccm_id}` → 修正後 `POST /all-in-one` | 刪計畫會連帶刪掉設定與樣本；重新匯入前可先用 compare 確認去向是 `new` |
 
-> **實務建議**：多數客戶採「刪除後重新匯入」（`DELETE` → `POST`），而非直接修改。
+> 沒先刪就重新匯入整份檔案，整份樣本會多一份（含錯的舊值）。計畫有設去重維度（`dedup_keys`）時，值與去重維度完全相同的樣本在統計時只算一次，但資料庫裡仍是兩筆。
 
 ### 4.4 情境 D：能力分析與建議界限
 
@@ -1882,7 +2108,7 @@ Quantitative CCM（管制計畫）
 | `401` | 認證失效 | 重新取得 Bearer Token |
 | `403` | 權限不足 | 確認 SPC 角色與部門權限（見第二部分） |
 | `404` | 資源不存在 | 確認 ID、TTL 與部門可見性 |
-| `409` | 衝突（如重複資料） | 檢查資料唯一性 |
+| `409` | 衝突：資料被引用不能刪（例如站別被匯入設定綁定、群組裡還有實體、單位被檢測標準使用）、名稱或圖型重複等唯一鍵衝突、批量刪除時 `expected_count` 和後端算出的筆數不同（`count_mismatch`） | 看 `detail` 說明，解除引用或改用其他名稱後重試。匯入樣本不會因為重複而回 `409`，重送會產生重複樣本（見 [10 Q2](#doc-10)） |
 | `422` | 參數格式錯誤 | 檢查必填欄位與型別 |
 | `500` | 系統內部異常 | 記錄錯誤並回報 |
 
@@ -1890,8 +2116,13 @@ Quantitative CCM（管制計畫）
 
 | 錯誤訊息 | 說明 |
 | :--- | :--- |
-| `Inconsistent sample sizes` | 同一 characteristic_name 單次呼叫內樣本數不一致 |
-| `at least one category_information must have naming=True` | 缺少命名層別（未使用 preset 時） |
+| `IMPORT_ROW_ERRORS`（`400`） | All-in-One 逐列檢查有錯，整批不寫入；看 `detail.row_errors[]`（§3.10） |
+| `nothing was imported`（任務 `errors`） | 背景處理時出錯，整批已回滾 |
+| `INVALID_SUBGROUP` | 匯入的 n 跟既有管制項目不同，需建新的管制項目 |
+| `CHART_SETTING_LOCKED`（`422`） | 管制項目已有樣本，不能改圖型或 n |
+| `CHART_SETTING_MISMATCH`（`422`） | 新建的管制圖設定跟既有樣本推出的圖型或 n 不同 |
+| `TIMESTAMP_KEY_LOCKED`（`422`） | 計畫已有樣本，不能改時間層別 |
+| `INSPECTED_AT_REQUIRED` / `INSPECTED_AT_INVALID` / `INSPECTED_AT_NOT_ALLOWED`（`422`） | 樣本 API 的檢驗時間缺少／格式錯／計畫沒有時間層別卻帶了 |
 | `CCM not found` / `Entity not found` / `Sample not found` | ID 不存在、無權限或非本部門 |
 | `Sample size mismatch` | 樣本數與設定不符（需先建立 Sampling Setting） |
 | `Duplicate chart type` | 同一 entity 已有相同 chart type 的設定 |
@@ -1915,15 +2146,16 @@ Quantitative CCM（管制計畫）
 
 | 欄位 | 型別 | 必填 | 說明 / 限制 |
 | :--- | :--- | :--- | :--- |
-| `characteristic_name` | String | 是 | 管制項目名稱，上限 128 字元（DB，見下） |
-| `station` | String | 是 | 站別（必填，1–128 字元；API 層驗證） |
+| `characteristic_name` | String | 是 | 管制項目名稱，上限 128 字元（DB，見下）；前後空白會去掉 |
+| `part_number` | String \| null | 是＊ | 產品料號，上限 128 字元（DB，見下）。＊可改放在層別 `料號`，見 §1.2 |
+| `batch_number` | String \| null | 是＊ | 產品批號，上限 128 字元（DB，見下）。＊可改放在層別 `批號`，見 §1.2 |
+| `station` | String \| null | 視情況 | 站別，最長 128 字元（API 層驗證）。沒有匯入設定時必填；空白或沒帶時用匯入設定綁的站別；跟匯入設定的站別不同時該列報錯 |
 | `category_information` | Array&lt;CategoryInfo&gt; | 是 | 層別資訊；未使用 preset 時至少一項 `naming=true` |
 | `samples` | Array&lt;String&gt; | 是 | 樣本值（**字串**陣列，以字串傳遞避免浮點誤差；精度取小數點後有效位數最大值，見 08 §3.10） |
-| `part_number` | String \| null | 否 | 產品料號，上限 128 字元（DB，見下） |
-| `batch_number` | String \| null | 否 | 產品批號，上限 128 字元（DB，見下） |
-| `ucl` | Number \| null | 否 | 規格上限（可於匯入時直接帶入） |
-| `cl` | Number \| null | 否 | 規格中心值 |
-| `lcl` | Number \| null | 否 | 規格下限 |
+| `row_number` | Integer \| null | 否 | Excel 列號（≥1），回錯誤時原樣帶回 |
+| `ucl` / `cl` / `lcl` 等扁平界限 | Number \| null | 否 | **Deprecated**，改用根物件的 `settings[]`；兩者不能同時用 |
+
+> ＊`part_number`、`batch_number` 在 schema 上可省略，但逐列檢查會擋：直接帶或從層別抽出後仍是空白，該列回 `required_blank`，整批不寫入。物件不接受未定義的欄位（多帶欄位回 `422`）。
 
 ### 1.2 層別資訊單項 (CategoryInfo)
 
@@ -1934,6 +2166,10 @@ Quantitative CCM（管制計畫）
 | `order` | Integer | 是 | 命名拼接順序，**同項目內必須唯一** |
 | `naming` | Boolean | 否 | `true`：參與計畫命名；`false`/省略：僅作紀錄 |
 
+> - `key` 的前後空白會去掉。
+> - **料號、批號自動抽出**：`key` 是 `料號` 或 `part_number` 時，值填進 `part_number`；是 `批號` 或 `batch_number` 時，值填進 `batch_number`。請求本身有帶 `part_number`／`batch_number` 時以請求為準。這兩個層別抽出後從層別清單移除。
+> - 時間層別（見 §1.3 `timestamp_key`）的 `value` 必須符合 [08 §3.10 時間格式](#import-time-format)。
+
 > **字串長度政策**：`characteristic_name`／`part_number`／`batch_number`／`station`（及逐步建立的 `name`／`spec`／`measurement_unit`）在資料庫層皆為 **VARCHAR(128)**，有效上限 **128** 字元；`operator_name` 為 **64**。
 > **強制層級不同**：`station` 於 API 層驗證（超過回 `422`）；其餘欄位在 **All-in-One 路徑不做前置驗證**，超過 128 會在**寫入資料庫時失敗**（回 `500` 或依 DB 設定截斷），而非乾淨的 `422`。逐步建立（§2）API 多數欄位於 API 層即驗證 128。
 > 層別 `category_information` 的 `key`／`value` 存於 **JSON 欄位，無長度上限**。
@@ -1942,8 +2178,23 @@ Quantitative CCM（管制計畫）
 
 | 欄位 | 型別 | 必填 | 說明 |
 | :--- | :--- | :--- | :--- |
-| `items` | Array&lt;AllInOnePayload&gt; | 是 | 批量匯入項目，1–10,000 筆 |
+| `items` | Array&lt;AllInOnePayload&gt; | 是 | 批量匯入項目，1–100,000 筆。整個請求一個 transaction，任何一列出錯整批不寫入 |
 | `preset_id` | String \| null | 否 | 匯入預設 ID；提供時套用該預設命名鍵，否則走 `naming=true` 邏輯 |
+| `timestamp_key` | String \| null | 否 | 時間層別的 key（≤128）；既有計畫用自己存的、其次匯入設定的、最後這個 |
+| `date_filter_key` | String \| null | 否 | 匯入時間區間篩選用的層別 key（≤128）；有送時每列這欄都要是合法時間 |
+| `settings` | Array&lt;AllInOneSetting&gt; \| null | 否 | 每個管制項目的界限，見 §1.3.1 |
+| `nelson_rules` | Object \| null | 否 | 這次新建計畫的 Nelson 規則，格式同 §2.8；沒送時只開規則 1 |
+
+#### 1.3.1 管制項目界限 (AllInOneSetting)
+
+| 欄位 | 型別 | 必填 | 說明 |
+| :--- | :--- | :--- | :--- |
+| `plan_name` | String | 是 | 計畫名稱，跟匯入組出的名稱相同（可用 compare 回的 `plan_name`） |
+| `station` | String | 是 | 站別；匯入設定有綁站別時以匯入設定為準 |
+| `characteristic_name` | String | 是 | 管制項目 |
+| `limits` | Array&lt;ChartLimit&gt; | 否 | 每筆含 `entity_name`（必填，每種只能出現一次）與 §2.3 的界限欄位；省略＝保留，`null`＝清空，數值＝更新。`range` 另可帶 `source_mode`（`auto`／`external`） |
+
+> 同一組 `plan_name` + `station` + `characteristic_name` 只能有一筆，而且要對得到 `items` 裡的管制項目，否則回 `400`。
 
 ### 1.4 任務執行結果 (TaskStatusResult)
 
@@ -1967,13 +2218,36 @@ Quantitative CCM（管制計畫）
 
 | 欄位 | 型別 | 必填 | 說明 |
 | :--- | :--- | :--- | :--- |
-| `import_items` | Array&lt;AllInOnePayload&gt; | 是 | 原始 SPC 匯入資料 |
-| `teamsync_table_rows` | Array&lt;Object&gt; | 是 | 前端已扁平化的 TeamSync 規格表列 |
-| `composite_keys` | Array&lt;KeyMapping&gt; | 是 | 複合比對鍵映射（`spc_column_key` ↔ `etl_column_key`） |
-| `limit_mappings` | LimitMapping | 是 | 上/中/下限欄位映射（`ucl_/cl_/lcl_etl_column_key`） |
-| `naming_keys` | Array&lt;String&gt; | 是 | 組裝計畫名稱的層別鍵 |
+| `import_items` | Array&lt;AllInOnePayload&gt; | 是 | 原始 SPC 匯入資料（同正式匯入的 `items`） |
+| `preset_id` / `timestamp_key` / `date_filter_key` | — | 否 | 跟正式匯入送一樣的值 |
+| `teamsync_table_rows` | Array&lt;Object&gt; | 否 | 前端已扁平化的 TeamSync 規格表列；沒有界限來源時省略 |
+| `composite_keys` | Array&lt;KeyMapping&gt; | 否 | 複合比對鍵映射（`spc_column_key` ↔ `etl_column_key`）；沒有界限來源時省略 |
+| `limit_mappings` | LimitMapping \| null | 否 | 上/中/下限欄位映射（`ucl_/cl_/lcl_etl_column_key`） |
+| `control_teamsync_table_rows` / `control_limit_mappings` | — | 否 | 管制界線表列與欄位映射 |
+| `range_source_mode` / `range_limit_mappings` | — | 否 | R 圖模式與映射；跟匯入設定的模式不同時回 `400` |
+| `naming_keys` | Array&lt;String&gt; \| null | 否 | 只用來檢查：跟每列 `naming=true` 的鍵或順序不一致時回 `422`；有 `preset_id` 時不檢查 |
 
-**Response（CompareResponse.comparisons[] = PlanCompareResult）**：`plan_name`、`station`、`characteristic_name`、`ucl`/`cl`/`lcl`（映射後）、`samples_count`、`source_rows[]`（`spc_row_index`、`category_values`、映射 `ucl`/`cl`/`lcl`）。
+**Response（CompareResponse）**：
+
+| 欄位 | 說明 |
+| :--- | :--- |
+| `comparisons[]` | 每個「計畫 + 站別 + 管制項目」一筆：`plan_name`、`station`、`characteristic_name`、`destination`（`status`=`new`/`existing`、`plan_id`、`samples_count`）、`timestamp_key`、`limits[]`（同 `settings[].limits[]`，只有對到界限表的欄位才出現）、`samples_count`、`source_rows[]` |
+| `rows[]` | 每列一筆：`spc_row_index`、`comparison_index`、`plan_name`、`station`、`characteristic_name` |
+| `row_errors[]` | 每一列的每個錯誤，見 §1.6 |
+| `new_dictionary_items` | `stations[]`、`categories[]`、`control_characteristics[]`：匯入時會新建的辭庫名稱 |
+
+### 1.6 逐列錯誤 (ImportRowError)
+
+compare 的 `row_errors[]`，以及 `POST /all-in-one` 回 `400` 時 `detail.row_errors[]`（`detail.code` = `IMPORT_ROW_ERRORS`）。
+
+| 欄位 | 型別 | 說明 |
+| :--- | :--- | :--- |
+| `row_number` | Integer \| null | 請求裡該列帶的 `row_number`，原樣帶回 |
+| `spc_row_index` | Integer | `items`／`import_items` 的 index（從 0 起） |
+| `column` | String | 出錯的欄位：產品料號、產品批號、管制項目、樣本值、站別、計畫命名，或時間層別／`date_filter_key` 的欄名 |
+| `value` | String \| null | 該列的原值；空白為 `null` |
+| `code` | String(enum) | `required_blank` / `station` / `naming_missing` / `sample_not_number` / `sample_count` / `time_blank` / `time_invalid` / `date_filter_blank` / `date_filter_invalid` |
+| `reason` | String | 給人看的原因 |
 
 ---
 
@@ -1993,10 +2267,11 @@ Quantitative CCM（管制計畫）
 | `spec` | String \| null | 否 | 規格 |
 | `station` | String \| null | 否 | 站別 |
 | `chatroom_ids` | Array&lt;String&gt; \| null | 否 | 通知聊天室 ID |
+| `timestamp_key` | String \| null | 否 | 時間層別的 key（≤128）；省略、`null`、空白＝沒有時間層別 |
 
-**更新 (UpdateQuantitativeCCMPayload)**：上述欄位皆為選填（部分更新）。
+**更新 (UpdateQuantitativeCCMPayload)**：上述欄位皆為選填（部分更新）。計畫有樣本後改 `timestamp_key` 回 `422 TIMESTAMP_KEY_LOCKED`。
 
-**回傳 (QuantitativeCCMInfo)**：`id`、上述欄位、`created_at`、`updated_at`、`entities[]`。清單版 `QuantitativeCCMBasicInfo` 不含 `entities`。
+**回傳 (QuantitativeCCMInfo)**：`id`、上述欄位、`timestamp_key_editable`、`created_at`、`updated_at`（設定最後變動時間）、`entities[]`。清單版 `QuantitativeCCMBasicInfo` 不含 `entities`，另含 `samples_updated_at`（樣本最後變動時間）等摘要欄位。
 
 ### 2.2 Entities 管制項目
 
@@ -2005,16 +2280,16 @@ Quantitative CCM（管制計畫）
 | 欄位 | 型別 | 必填 | 說明 |
 | :--- | :--- | :--- | :--- |
 | `characteristic_name` | String | 是 | 管制項目名稱 |
-| `measurement_unit` | String | 是 | 量測單位 |
+| `measurement_unit` | String \| null | 否 | 量測單位；省略或空白存 `null` |
 | `manufacturing_information` | Object | 是 | 製造資訊（可為 `{}`） |
 
 **建立（含設定，CreateQuantitativeCCMEntityWithSettingsPayload）**：上述 + `chart_settings[]`（ChartSettingWithLimitsPayload）+ `sampling_settings[]` + `alert_settings[]`。
 
-**更新 (UpdateQuantitativeCCMEntityPayload)**：`characteristic_name`、`measurement_unit`、`manufacturing_information` 皆選填。
+**更新 (UpdateQuantitativeCCMEntityPayload)**：`characteristic_name`、`measurement_unit`、`manufacturing_information` 皆選填。`measurement_unit` 省略＝不改，`null` 或空白＝清空。
 
 **排序**：`ReorderEntitiesPayload` = `{ entity_ids: [...] }`（全量）；`SwapEntityOrderPayload` = `{ entity_id_1, entity_id_2 }`（交換）。
 
-**回傳 (QuantitativeCCMEntityInfo)**：`id`、`order`、`characteristic_name`、`measurement_unit`、`manufacturing_information`，彙總統計 `total_samples_count`、`samples_mean_avg`、`samples_overall_mean`、`samples_overall_std_dev`、`samples_range_avg`、`samples_std_dev_avg`、`samples_mr_avg`，及 `chart_settings[]`/`sampling_settings[]`/`alert_settings[]`。
+**回傳 (QuantitativeCCMEntityInfo)**：`id`、`order`、`characteristic_name`、`measurement_unit`（可為 `null`）、`manufacturing_information`、`chart_setting_editable`、`inferred_chart_type`、`inferred_subgroup_size`，彙總統計 `total_samples_count`、`samples_mean_avg`、`samples_overall_mean`、`samples_overall_std_dev`、`samples_range_avg`、`samples_std_dev_avg`、`samples_mr_avg`，及 `chart_settings[]`/`sampling_settings[]`/`alert_settings[]`。
 
 ### 2.3 Chart Settings 管制圖設定
 
@@ -2025,7 +2300,7 @@ Quantitative CCM（管制計畫）
 | `chart_type` | String(enum) | 是 | `x_bar_mr` / `x_bar_r` / `x_bar_s` |
 | `subgroup_size` | Integer | 是 | 子組大小 n（1 / 2–10 / >10） |
 
-**更新 (UpdateQuantitativeCCMChartSettingPayload)**：`chart_type`、`subgroup_size` 選填。
+**更新 (UpdateQuantitativeCCMChartSettingPayload)**：`chart_type`、`subgroup_size` 選填。管制項目有樣本後改這兩欄回 `422 CHART_SETTING_LOCKED`。
 
 **建立管制界限 (CreateQuantitativeCCMChartLimitPayload)**
 
@@ -2039,7 +2314,8 @@ Quantitative CCM（管制計畫）
 | `ucl_alarm` / `lcl_alarm` / `cl_alarm` | Number \| null | 否 | 警戒限 |
 
 > **公差類型**：雙邊（ucl+lcl）、上單邊（僅 ucl）、下單邊（僅 lcl）。
-> **更新 (UpdateQuantitativeCCMChartLimitPayload)**：所有欄位選填；設為 `null` 可清除該界限（轉為單邊）。
+> **更新 (UpdateQuantitativeCCMChartLimitPayload)**：所有欄位選填。`x_bar`／`moving_range`／`std_dev`：省略＝保留，`null`＝清除，數值＝更新；`range` 的 `null` 視同省略。
+> 只有 `x_bar` 的 `ucl`/`cl`/`lcl` 是規格界限；其他 `entity_name` 存的是該圖的管制界限，能力指標都是 `null`。
 
 **回傳 (QuantitativeCCMChartLimitInfo)**：上述界限欄位 + `sigma_within` + 能力指標 `cp`/`ca`/`cpu`/`cpl`/`cpk`/`pp`/`ppu`/`ppl`/`ppk`（不適用時 `null`）。
 
@@ -2054,12 +2330,13 @@ Quantitative CCM（管制計畫）
 | `frequency` | String | 是 | 抽樣頻率 |
 | `sampling_method` | String | 是 | 抽樣方法 |
 
-**更新**：以上皆選填。**回傳 (SamplingSettingInfo)**：+ `id`。
+**更新**：以上皆選填，省略＝不改；`frequency`、`sampling_method` 有帶就不能是空字串。更新管制界限走管制圖設定的 API，不需要帶抽樣欄位。**回傳 (SamplingSettingInfo)**：+ `id`。
 
 ### 2.5 Alert Settings 警示設定
 
-**建立 (CreateQuantitativeCCMAlertSettingPayload)**：`ca_upper_limit`、`cp_upper_limit`、`cpk_lower_limit`、`alert_upper_limit`、`alert_lower_limit`（皆為 Number，建立時必填）。
-**更新**：以上皆選填。**回傳**：+ `id`。
+**建立 (CreateQuantitativeCCMAlertSettingPayload)**：`ca_upper_limit`、`cp_upper_limit`、`cpk_lower_limit`、`alert_upper_limit`、`alert_lower_limit`（皆為 Number \| null，選填；省略或 `null` 存 `null`）。
+**更新**：以上皆選填；省略＝不改，`null`＝清空，數值＝更新。**回傳**：+ `id`。
+> `cpk_lower_limit` 是 Cpk 目標；`null` 表示沒設，監控看板當成「未設定」而不是 0。
 
 ### 2.6 Samples 抽樣資料
 
@@ -2070,9 +2347,10 @@ Quantitative CCM（管制計畫）
 | `samples` | Array&lt;Number&gt; | 是 | 樣本值（**數值**陣列；注意與 all-in-one 的字串陣列不同） |
 | `operator_name` | String | 是 | 操作員（最大 64 字元） |
 | `category_information` | Object \| null | 否 | 覆寫層別（提供至少一組鍵值時覆寫父 CCM） |
+| `inspected_at` | String(datetime) \| null | 否 | 檢驗時間；會寫進時間層別字串（`YYYY-MM-DD HH:MM:SS`），時區 offset 直接丟掉不換算。計畫沒有時間層別時不能帶 |
 
 **批量 (BulkCreateQuantitativeCCMEntitySamplePayload)**：`{ samples: [CreateSamplePayload, ...] }`。
-**更新 (UpdateQuantitativeCCMEntitySamplePayload)**：`samples`、`operator_name` 選填。
+**更新 (UpdateQuantitativeCCMEntitySamplePayload)**：`samples`、`part_number`、`batch_number`（≤128）、`operator_name`、`category_information`（合併：帶的 key 覆蓋，沒帶的保留）、`inspected_at` 皆選填，省略＝不改。
 
 **回傳 (QuantitativeCCMEntitySampleInfo)**
 
@@ -2087,6 +2365,7 @@ Quantitative CCM（管制計畫）
 | `total_value` | Number | 總和 |
 | `operator_name` | String | 操作員 |
 | `part_number` / `batch_number` / `category_information` | — | 由 CCM 複製 |
+| `inspected_at` | String \| null | 檢驗時間（不帶時區的牆上時間，截到秒）；計畫沒有時間層別時為 `null` |
 | `created_at` | String | 建立時間 |
 
 **層別唯一值 (CategoryUniqueValuesResponse)**：`{ "values": { "<key>": ["v1","v2"] } }`。
@@ -2150,7 +2429,7 @@ Quantitative CCM（管制計畫）
 | `station_id` | String \| null | 否 | 綁定站別 ID |
 | `chatroom_id` | String \| null | 否 | 匯入 UI 預設聊天室 ID |
 | `table_id` | String \| null | 否 | 匯入 UI 預設 TeamSync 表格 ID |
-| `timestamp_key` | String \| null | 否 | 時間格式的層別欄位名 |
+| `timestamp_key` | String \| null | 否 | 時間層別的 key；匯入新建的計畫用它，格式見 [08 §3.10 時間格式](#import-time-format) |
 | `default_ucl` / `default_cl` / `default_lcl` | Number \| null | 否 | 預設規格界限 |
 | `composite_keys` / `limit_mappings` | Array / Object | 否 | 保留欄位（僅儲存與回傳） |
 
@@ -2222,7 +2501,7 @@ Quantitative CCM（管制計畫）
 - **修改**：可透過 `PUT` 接口更新特定 `sample_id` 的數值或 `ccm_id` 的配置資訊。
 - **刪除**：提供 `DELETE` 接口進行 **硬刪除 (Hard Delete)**。
 - **注意**：刪除操作為永久性，執行後關聯的統計數據將無法恢復。
-- **建議**：若發現大規模匯入錯誤，建議先透過 `DELETE` 刪除該計畫或樣本，修正資料後重新匯入。詳細端點請參閱 [08 API 規格與用法說明](#doc-08)。
+- **重新匯入不會覆蓋**：All-in-One 對既有計畫只追加樣本，不會取代舊樣本。少數幾筆錯用 `PUT` 改或 `DELETE` 刪那幾筆；整個計畫匯錯才刪計畫後重新匯入。詳見 [08 §4.3](#doc-08)。
 
 ---
 
@@ -2236,11 +2515,11 @@ Quantitative CCM（管制計畫）
 
 ### Q3: 系統中的「唯一鍵 (Unique Key)」是如何定義的？
 **系統現狀**：
-- **計畫識別**：由 `tenant_id` 與 `CCM Name` (層別組合名稱) 決定唯一性。
-    - **tenant_id 說明**：此為系統自動識別的「租戶 ID」，代表數據的歸屬空間。系統會從 API 請求攜帶的 Bearer Token 中自動解析出所屬的公司或部門資訊並映射為 `tenant_id`。這確保了不同客戶或不同部門之間的數據是 **完全隔離** 的。
+- **計畫識別**：All-in-One 匯入以 `tenant_id` + `CCM Name`（層別組合名稱）+ `station` + 匯入者的部門，判斷寫進既有計畫或新建。資料庫本身沒有計畫名稱的唯一限制，手動 `POST /` 可建出同名計畫。
+    - **tenant_id 說明**：系統從 Bearer Token 解析出使用者所屬的**公司**，對應成 `tenant_id`，不同公司的資料互不相通。`tenant_id` 只到公司層級；同一公司內各部門看得到哪些資料，另外依建立者的部門判斷，而且有例外（匯入設定不分部門、職級較高者可跨部門讀取、沒有部門的舊資料另有規則），詳見 [08 §2.0.2 部門級資料隔離](#doc-08)。
 - **項目識別**：在同一計畫下，以 `characteristic_name` 作為唯一標識。
 - **樣本識別**：在同一項目下，以自動遞增的 `idx` (樣本索引) 區分。
-- **協商配合**：若貴司現有的 `管制項目 + 料號 + 批號` 識別邏輯與此不符，**請客戶提供貴司資料的唯一性定義方式**。我們可以配合評估是否引入自定義的 `external_ref_id` 或調整命名拼接規則。
+- **自訂識別欄位**：`external_ref_id` 這類自訂識別欄位目前不支援，請勿自行加入（多帶未定義的欄位會回 `422`，見 [09 §1.1](#doc-09)）。若貴司現有的 `管制項目 + 料號 + 批號` 識別邏輯與此不符，請先和數辰討論。
 
 ---
 
@@ -2264,8 +2543,9 @@ Quantitative CCM（管制計畫）
 
 ### Q6: API 是否有頻率限制 (Rate Limit)？
 **系統現狀**：
-- **單次請求**：技術上限為 **10,000 筆** items。
-- **頻率限制**：後端目前**未實作** Rate Limit，正常情況不會回傳 `429`。仍建議大量匯入時控制併發、批次間留間隔（如 1 秒以上），以降低後端負載。
+- **單次請求**：上限 **100,000 列** items，整個請求是一個 transaction。
+- **頻率限制**：SPC 匯入等 API 本身沒有限速。登入和換 Token 的認證端點有次數限制，例如用 `refresh_token` 換新 Token，同一來源 IP 每 5 分鐘最多 60 次（見 [11 Token 效期與更新](#doc-11)）。請求經過閘道時仍可能收到 `429`，遇到時請等一段時間再重試（有 `Retry-After` header 時照它等），並逐次拉長間隔。
+- 大量匯入時仍建議控制併發、批次間留間隔（如 1 秒以上），以降低後端負載。
 
 ---
 
@@ -2274,7 +2554,7 @@ Quantitative CCM（管制計畫）
 ### Q7: 如何將回傳的 ID 與原始提交的資料進行一一對應？
 **系統現狀**：目前採 **「扁平化統計 (Flat Statistics)」**。
 - 任務結果僅回傳該批次成功產出的 ID 列表，不保證與原始 `items` 陣列的索引對應。
-- **協商配合**：若貴司對 ID 的精確追蹤有強烈需求，**請客戶提供貴司希望的對應方式**（如：在傳入時帶入 `item_uid`）。我們可以配合評估在 Response 中加入原始索引的對應邏輯。
+- **自訂對應欄位**：`item_uid` 這類對應欄位目前不支援，請勿自行加入（多帶未定義的欄位會回 `422`，見 [09 §1.1](#doc-09)）。若有逐筆對應的需求，請先和數辰討論。
 
 ### Q8: 任務狀態 (Task Status) 的有效期多久？
 **系統現狀**：固定為 **3,600 秒 (1 小時)**。
@@ -2283,13 +2563,14 @@ Quantitative CCM（管制計畫）
 
 ### Q9: 為什麼樣本值一定要用字串格式？
 **系統現狀**：
-- **高精度推斷**：系統會從字串內容推斷原始精度（如 `"1.250"` 代表 3 位小數）。
+- **高精度推斷**：系統會從字串內容推斷小數位數，取整批有效位數（去掉尾端 0）的最大值；`"1.250"` 算 **2 位**，`"1.251"` 才算 3 位。
 - **避開浮點數誤差**：數值型態 (Float) 可能因解析產生微小誤差（如 `1.24999999`），進而影響 Cp/Cpk 統計。詳見 [08 §3.10 精度自動推斷](#precision-inference)。
 
 ### Q10: 如果部分資料匯入失敗，會發生什麼？
-**系統現狀**：系統採 **「計畫級別事務 (CCM-Level Transaction)」**。
-- 匯入以計畫為分組。若某一計畫內有資料不符規範，**僅該計畫**的所有異動會回滾，不影響其他成功計畫。
-- **協商配合**：若貴司希望採「全有或全無 (All-or-Nothing)」的全批次事務處理邏輯，可與我們協商調整數據庫交易範圍。
+**系統現狀**：**全有或全無 (All-or-Nothing)**。
+- 一次請求是一個 transaction：任何一列或一個計畫出錯，整批都不寫入，包括其他沒問題的計畫。
+- 逐列檢查（必填空白、樣本不是數字、時間格式錯等）在提交時就做，有錯直接回 `400`，`row_errors[]` 列出每一列的錯誤。詳見 [08 §3.10](#doc-08)。
+- 自行分批送時，每批各自全有或全無；後面的批失敗不會回滾前面已成功的批。
 
 # 11 對接快速指南 (Integration Quickstart) {#doc-11}
 
@@ -2338,8 +2619,11 @@ curl -X POST 'https://<your-api-host>/public/auth/signin' \
 **回應**：
 
 ```json
-{ "access_token": "eyJhbGci...", "token_type": "bearer" }
+{ "access_token": "eyJhbGci...", "token_type": "bearer", "refresh_token": "Xk3...（約 64 字元）" }
 ```
+
+- `access_token`：呼叫 SPC API 用。
+- `refresh_token`：換新 Token 用（見下方「Token 效期與更新」），請和 `access_token` 一起保存。少數情況登入成功但 `refresh_token` 是 `null`，這時只能用重新登入換 Token。
 
 後續所有請求皆須在 Header 帶上此 Token：
 
@@ -2349,10 +2633,27 @@ Authorization: Bearer YOUR_ACCESS_TOKEN
 
 ### Token 效期與更新
 
-- **Token 有效期預設約 15 分鐘**（實際值依貴司站台設定，請向數辰確認）。
-- 過期後呼叫 API 會回 `401`。長時間、大量匯入時，請擇一處理：
-  1. **收到 `401` 時重新登入**（重呼本步驟取得新 Token）——最簡單，下方範例即採此法。
-  2. **在過期前主動更新**：帶著仍有效的 Token 呼叫 `POST /private/auth/refresh`，取得新的 Token。
+- **`access_token` 有效期預設 15 分鐘**（實際值依貴司站台設定，請向數辰確認）。過期後呼叫 SPC API 會回 `401`。
+- 長時間、大量匯入時，擇一處理：
+  1. **收到 `401` 時重新登入**（重呼本步驟）：最簡單，下方範例採此法。
+  2. **用 `refresh_token` 換新 Token**：呼叫 `POST /public/auth/refresh`，不需帶 `Authorization` header，`access_token` 過期了也能換。
+
+```bash
+curl -X POST 'https://<your-api-host>/public/auth/refresh' \
+  -H 'Content-Type: application/json' \
+  -d '{"refresh_token": "YOUR_REFRESH_TOKEN"}'
+```
+
+回應格式和登入相同：`{ "access_token": "...", "token_type": "bearer", "refresh_token": "..." }`。
+
+| 規則 | 說明 |
+| :--- | :--- |
+| 一次性 | 每次換完，送出的 `refresh_token` 立即失效，**一定要改存回應裡新的 `refresh_token`**。 |
+| 重複使用 | 拿已經用過的 `refresh_token` 再換，回 `418`，而且同一次登入衍生的所有 `refresh_token` 都會被作廢，只能重新登入。 |
+| 效期 | 每個 `refresh_token` 預設 14 天；從登入那次算起最多 90 天，之後必須重新登入。過期回 `401`。 |
+| 頻率 | 同一來源 IP 每 5 分鐘最多換 60 次，超過回 `429`，照 `Retry-After` header 的秒數等待後再換。 |
+
+> 舊的 `POST /private/auth/refresh`（帶著仍有效的 `access_token` 換新的）已標記 deprecated，請改用 `POST /public/auth/refresh`。
 
 ---
 
@@ -2364,11 +2665,19 @@ All-in-One 匯入為**異步處理**：提交後取得 `task_id`，再輪詢任�
 - 輪詢：`GET /private/ccm/quantitative/all-in-one/{task_id}`
 - Payload 欄位定義見 [08 §3.10](#doc-08) 與 [09](#doc-09)
 
-> **必填欄位**：每筆 item 需含 `characteristic_name`、`station`、`category_information`、`samples`；`part_number`/`batch_number`/`ucl`/`cl`/`lcl` 為選填。`samples` 為**字串**陣列。
+> **必填欄位**：每筆 item 需含 `characteristic_name`、`part_number`、`batch_number`、`category_information`、`samples`；沒有用匯入設定（`preset_id`）時 `station` 也必填。`samples` 為**字串**陣列。
+> `part_number`／`batch_number` 也可以不填欄位，改放在 `category_information` 裡 key 為 `料號`／`批號` 的層別，系統會自動抽出（細節見 [08 §3.10](#doc-08)）。界限請用 `settings[]` 帶，見 08 §3.10。
 
-**建議**：單次請求 `items` 上限為 **10,000 筆**；資料量大時請自行分批提交。
+**一次請求是一個 transaction**：
 
-> 每分鐘請求次數（rate limit）目前未公告，尚待壓測確認；大量匯入時建議控制併發並在批次間留間隔。
+- `items` 一次最多 **100,000 列**。
+- 只要有一列錯，**整批都不寫入**。逐列檢查（必填空白、樣本不是數字、樣本數不一致、時間格式錯等）在提交時就做，有錯直接回 `400`，`detail.row_errors[]` 列出每一列的錯誤；其他錯誤在背景處理時才發現，任務狀態會是 `failed`，`errors` 結尾寫 `nothing was imported`。
+- 資料量超過上限、需要分批時，**每批各自全有或全無**：後面的批失敗，不會回滾前面已成功的批。
+- 送出前可先用 `POST /all-in-one/compare` 預覽（不寫入），它回的 `row_errors[]` 跟正式匯入同一套檢查。
+
+**時間欄位**：計畫有時間層別（例如層別 `檢驗時間`）時，每一列都要有合法的時間，格式見 [08 §3.10 時間格式](#import-time-format)。時間照字面存，**不做時區換算**，不要先轉成 UTC。
+
+> **頻率限制**：SPC 匯入等 API 本身沒有限速；登入和換 Token 的認證端點有次數限制（換 Token 見上方「Token 效期與更新」）。請求經過閘道時仍可能收到 `429`，遇到時請等一段時間再重試（有 `Retry-After` header 時照它等），並逐次拉長間隔。大量匯入時建議控制併發並在批次間留間隔。
 
 以下範例會在 Token 過期（`401`）時自動重新登入，適合長時間的批次匯入。
 
@@ -2382,7 +2691,7 @@ const CREDENTIALS = {
   password: 'YOUR_PASSWORD',
   client_id: 'YOUR_CLIENT_ID',
 };
-const BATCH_SIZE = 1000; // 單次上限 10000，保守分批
+const BATCH_SIZE = 1000; // 單次上限 100,000；每批各自全有或全無
 
 let token = null;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -2449,14 +2758,13 @@ async function importAll(allItems) {
 importAll([
   {
     characteristic_name: '鎳層厚度',
-    station: '電鍍',                    // 必填
+    station: '電鍍',                    // 沒有匯入設定時必填
     part_number: 'PN-001',
     batch_number: 'BN-2026',
     category_information: [
       { key: '線別', value: 'A線', naming: true, order: 1 },
     ],
     samples: ['9.85', '9.84', '9.86', '9.83', '9.85'],
-    // 選填：可直接帶入規格界限 ucl / cl / lcl
   },
 ]);
 ```
@@ -2474,7 +2782,7 @@ CREDENTIALS = {
     "password": "YOUR_PASSWORD",
     "client_id": "YOUR_CLIENT_ID",
 }
-BATCH_SIZE = 1000  # 單次上限 10000，保守分批
+BATCH_SIZE = 1000  # 單次上限 100,000；每批各自全有或全無
 
 _token = None
 
@@ -2533,14 +2841,13 @@ if __name__ == "__main__":
     import_all([
         {
             "characteristic_name": "鎳層厚度",
-            "station": "電鍍",  # 必填
+            "station": "電鍍",  # 沒有匯入設定時必填
             "part_number": "PN-001",
             "batch_number": "BN-2026",
             "category_information": [
                 {"key": "線別", "value": "A線", "naming": True, "order": 1},
             ],
             "samples": ["9.85", "9.84", "9.86", "9.83", "9.85"],
-            # 選填：可直接帶入規格界限 ucl / cl / lcl
         },
     ])
 ```
@@ -2594,6 +2901,20 @@ GET .../{ccm_id}/entities/{entity_id}/samples/capability/recommended-limits
 
 ---
 
+## 修正已匯入的資料
+
+重新匯入**不會覆蓋**舊資料，只會在既有計畫後面再加樣本。要修正，照情況選：
+
+| 情況 | 做法 |
+| :--- | :--- |
+| 少數幾筆的值、料號、批號、層別或檢驗時間錯了 | `PUT .../samples/{sample_id}` 直接改那一筆 |
+| 少數幾筆不該存在 | `DELETE .../samples/{sample_id}` 逐筆刪 |
+| 整個計畫都匯錯 | `DELETE /{ccm_id}` 刪掉計畫，修正後重新匯入 |
+
+細節見 [08 §4.3](#doc-08)。
+
+---
+
 ## 替代路徑：網頁手動匯入
 
 若不自行撰寫程式，也可使用 TeamSync 網頁介面手動上傳 CSV：
@@ -2625,8 +2946,18 @@ GET .../{ccm_id}/entities/{entity_id}/samples/capability/recommended-limits
 | 2026-04-14 | 09 JSON 格式規範 | 初始版本，按 08 順序擴充 |
 | 2026-07-02 | 08、11、12、00 | 新增 [11 對接快速指南](#doc-11)（取得 Token → 提交 → 輪詢，含 JS/Python 可執行範例）；[08](#doc-08) §2.9 補「管制圖自動判定」表；修正取得 Token 端點為 `/public/auth/signin`、補 Token 效期（約 15 分鐘）與更新機制；本文件由「JSON 範本差異說明」擴充為文件集 Changelog，並集中 08／09 之修訂歷史；目錄補列 11／12 並將版次異動置底；移除過時的匯入範本拷貝，改指站台即時範本 |
 | 2026-07-02 | 08、09、11 | **全量同步後端 quant_ccm（61 端點）**：08/09 重寫為完整 API reference。新增 Capability 能力分析、Import Presets、Permissions、all-in-one/compare、Export v2、count/category-values/swap-order 等；新增「存取控制與權限模型」章節（角色 + 部門隔離）。**行為校正**：all-in-one `AllInOnePayload` 新增必填 `station`、選填 `ucl/cl/lcl`，`BulkAllInOnePayload` 新增 `preset_id`；**Nelson Rules 由字串格式改為結構化物件**；Chart Limit 回傳加能力指標、Sample 回傳加 `std_dev/mr_value/total_value`。11 範例同步補 `station` |
+| 2026-07-03 | 08、09、10、11、12、00 | **對照後端+前端最新實作校正**：更正部門隔離描述（匯入預設為**租戶層級非部門隔離**；能力分析端點**刻意繞過**部門隔離；部門**精確比對** → NULL 舊資料對已設部門者不可見，遷移前需回填 `department_id`）；補 viewer 讀 import-presets 為 `403`、`naming_keys` 必填至少 1、`timestamp_key` UTC 排序與失敗行為、All-in-One 自動抽出料號/批號。**釐清長度限制**：scalar 字串欄位（`name`/`part_number`/`batch_number`/`spec`/`station`/`characteristic_name`/`measurement_unit`）DB 層均為 `VARCHAR(128)`；`station` 於 API 層驗證，All-in-One 其餘欄位不前置驗證、超過於寫入時失敗（500/截斷）；層別 `key`/`value`（JSON）無上限；`operator_name` 限 64。11 新增「讀回資料」小節（capability/samples/alerts/recommended-limits，及 `category_filters` JSON-in-query、`merge_duplicates` 省略、短頁分頁等陷阱）並補 Swagger `/docs`。SPC API 本身沒有限速，移除針對 SPC API 的 `429` 處理建議（v1.4 補充：認證端點有次數限制、經過閘道仍可能收到 `429`，見 10 Q6）；修正精度說明（去尾端 0 取最大有效位，`"1.250"` 視為 2 位）。舊版散稿（CCM/JSON_SCHEMA/SAMPLES/FRONTEND_INTEGRATION_GUIDE/DOCUMENTATION_PLAN）移入 `legacy/` |
 | 2026-07-06 | 01、02、03、04、08、11、00 | **術語統一（v1.3）**：因應前端 UI 改版，將「計量值檔案」實體一律更名為「**計量值計畫**」（沿用前端與現有文件「計畫」用字，非「計劃」）。涵蓋 檔案設定→計畫設定、檔案基本設定→計畫基本設定、檔案編輯（頁/狀態）→計畫編輯、檔案類型→計畫類型、計數值/合併檔案→計數值/合併計畫、SPC 檔案→SPC 計畫、計畫與樣本清單等。**保留原詞**：`檔案群組 (File Groups)` 虛擬資料夾、blobs 檔案儲存表、Excel 檔案串流等泛稱「檔案」，以及路由與程式碼識別碼（`/spc/files/measurement-value`、`fileGroup`）不變 |
-| 2026-07-03 | 08、09、10、11、12、00 | **對照後端+前端最新實作校正**：更正部門隔離描述（匯入預設為**租戶層級非部門隔離**；能力分析端點**刻意繞過**部門隔離；部門**精確比對** → NULL 舊資料對已設部門者不可見，遷移前需回填 `department_id`）；補 viewer 讀 import-presets 為 `403`、`naming_keys` 必填至少 1、`timestamp_key` UTC 排序與失敗行為、All-in-One 自動抽出料號/批號。**釐清長度限制**：scalar 字串欄位（`name`/`part_number`/`batch_number`/`spec`/`station`/`characteristic_name`/`measurement_unit`）DB 層均為 `VARCHAR(128)`；`station` 於 API 層驗證，All-in-One 其餘欄位不前置驗證、超過於寫入時失敗（500/截斷）；層別 `key`/`value`（JSON）無上限；`operator_name` 限 64。11 新增「讀回資料」小節（capability/samples/alerts/recommended-limits，及 `category_filters` JSON-in-query、`merge_duplicates` 省略、短頁分頁等陷阱）並補 Swagger `/docs`。移除後端不存在的 `429` 處理建議；修正精度說明（去尾端 0 取最大有效位，`"1.250"` 視為 2 位）。舊版散稿（CCM/JSON_SCHEMA/SAMPLES/FRONTEND_INTEGRATION_GUIDE/DOCUMENTATION_PLAN）移入 `legacy/` |
+| 2026-12-09 | 00、02、05、06、07、08、09、10、11、12 | **v1.4：對齊後端 1.0.5（2026-10-27）**。**衝突修正**：Token 更新改用 `POST /public/auth/refresh`（帶 signin 回傳的 `refresh_token`，一次性輪替；舊 `/private/auth/refresh` 已 deprecated）；All-in-One 的 `part_number`／`batch_number` 改為**必填**（逐列檢查擋空白；可由層別 `料號`／`批號` 自動抽出，請求有帶以請求為準）；All-in-One 改為**整批全有或全無**，上限 10,000 → **100,000 列**，逐列錯誤在提交時回 `400 IMPORT_ROW_ERRORS`；修正資料改為「重新匯入只追加不覆蓋：少數幾筆用 `PUT`／`DELETE` 樣本，整個計畫錯才刪計畫重匯」；匯入時間改為年在前的 strict 格式、**不做時區換算**（v1.3 寫「視為 UTC」是錯的）、截到秒，並與監控 API 的 UTC 輸出分開寫；`station` 改為「沒有匯入設定時必填，空白用匯入設定的站別，不同則報錯」（v1.3 寫「恆必填、preset 覆寫」）。**補上 7/27 後的新行為**：時間層別 `timestamp_key` 與樣本 `inspected_at`、樣本順序 `(inspected_at, idx)`、有樣本後鎖住時間層別／圖型／n、單位選填（省略／`null`／空白）、`settings[]` 逐管制項目界限、`nelson_rules`、`date_filter_key`、匯入自動建立辭庫名稱、compare 逐列 `row_errors`／`rows`／`new_dictionary_items`、警示設定全選填與 Cpk 目標 `null` 視為未設定、只有 `x_bar` 算能力指標、v2 匯出審核者列與 X̄-S 常數、辭庫批量刪除與關鍵字搜尋（08 §3.14）、計畫清單篩選與排序。**v1.3 前後矛盾統一**：精度範例（10 寫 `"1.250"` 是 3 位、08 寫 2 位 → 統一為 2 位，並註明以管制項目為單位）；計畫唯一性（10 寫「租戶 + 名稱」、06 寫「名稱 + 站別 + 租戶 + 部門」→ 統一為後者，並註明資料庫沒有唯一鍵）；10 Q10「計畫級別事務」改為全有或全無。**根據內部審閱修正前後矛盾**：頻率限制統一為「SPC 匯入等 API 本身沒有限速；認證端點有次數限制；經過閘道仍可能收到 `429`，請退避重試」；`409` 改列實際用途（資料被引用不能刪、名稱等唯一鍵衝突、批量刪除筆數不符），並寫明匯入樣本不會因重複回 `409`；10 Q3 改為 `tenant_id` 是公司層級、部門可見範圍另依 08 §2.0.2；能力分析端點改為套用部門可見範圍（先前寫「不套部門隔離」與後端 1.0.5 不符）；`external_ref_id`／`item_uid` 改為目前不支援、請勿自行加入；沒有時間層別的計畫，日期篩選與匯出以 UTC 計；修正 UCL/LCL、USL/LSL 錯字；目錄拿掉內部參考文件 |
+
+### 預計調整的行為
+
+下列兩項預計在之後的後端版本調整。本文件正文仍寫後端 1.0.5 的行為，上線後再更新。
+
+| 項目 | 預計的行為 |
+| :--- | :--- |
+| 統計預設排除特殊工單 | 批號不全是數字的工單視為特殊工單。Cp/Cpk、自動 R 界限、Nelson 判定預設只算正常工單，特殊工單不觸發警示 |
+| 權限改成平台職級優先 | 先看平台職級再看 SPC 角色：職級 ≥ 3 一律是 `system_admin`，可以跨部門寫入 |
 
 ---
 
@@ -2644,15 +2975,17 @@ GET .../{ccm_id}/entities/{entity_id}/samples/capability/recommended-limits
       // DB 上限 128（All-in-One 不前置驗證，超過於寫入時失敗）
 
       "station": "電鍍",
-      // 現行版新增：必填（站別）
+      // 現行版新增；v1.4：沒有匯入設定時必填，空白用匯入設定的站別
 
       "part_number": "AC20J106K101BBHTX",
       // 第一版：必填
       // 第二版：選填
+      // v1.4：必填（可由層別「料號」自動抽出）
 
       "batch_number": "R024745",
       // 第一版：必填
       // 第二版：選填
+      // v1.4：必填（可由層別「批號」自動抽出）
 
       "category_information": [
         {
@@ -2688,11 +3021,11 @@ GET .../{ccm_id}/entities/{entity_id}/samples/capability/recommended-limits
 
 | 變更項目 | 第一版 | 第二版 |
 | :--- | :--- | :--- |
-| `part_number` / `batch_number` | 必填 | 選填 |
+| `part_number` / `batch_number` | 必填 | 選填（v1.4 起改回必填，可由層別 `料號`／`批號` 抽出） |
 | `characteristic_name` 長度 | 無限制 | DB 上限 128（All-in-One 不前置驗證，超過於寫入失敗） |
 | 層別 `key`/`value` 長度 | 無限制 | 無上限（JSON 儲存） |
 | `category_information[].naming` | 無說明 | 至少需一個 `naming=true` |
 | `category_information[].order` | 無說明 | 同項目內必須唯一 |
 | `samples` 格式 | 無說明 | 字串格式，精度取有效位數最大值 |
-| `station` | 無此欄 | **現行版新增：必填** |
-| `ucl` / `cl` / `lcl` | 無此欄 | 現行版新增：選填（可直接帶入規格界限） |
+| `station` | 無此欄 | **現行版新增**；v1.4：沒有匯入設定時必填 |
+| `ucl` / `cl` / `lcl` | 無此欄 | 現行版新增：選填；v1.4 起 deprecated，改用根物件 `settings[]` |
