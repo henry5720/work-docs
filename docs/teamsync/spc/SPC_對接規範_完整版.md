@@ -1,5 +1,7 @@
 # 數辰 SPC 系統對接規範文件索引 (v1.4)
 
+> 本文件為 SPC 系統整體規格（v1.4）。各客戶 MES 對接的欄位對照、命名規則與聯調流程，請參考該客戶的《MES-SPC API 對接規格》（定稿後另行提供）；兩份內容衝突時，以本文件 v1.4 為準。
+
 本目錄包含 SPC 系統整合之完整技術規格文件，旨在提供開發、測試與維護之標準指引。
 
 ## 📄 文件目錄
@@ -18,14 +20,6 @@
 | [10 技術提問回覆](#doc-10) | Frequently Asked Questions (FAQ) | 常見問題：針對提問回覆 |
 | [11 對接快速指南](#doc-11) | Integration Quickstart | 取得 Token → 提交匯入 → 輪詢，含 JS/Python 可執行範例 |
 | [12 版次異動說明](#doc-12) | Changelog | 文件集修訂歷史；以 JSON 範本呈現差異，差異處以註解標註 |
-
-## 📄 其他文件
-
-| 中文名稱 | 簡要說明 |
-| :--- | :--- |
-| [SPC 權限與部門可見範圍](./SPC_權限與部門可見範圍.md) | 現況說明：職級／SPC 角色／部門如何決定誰能看什麼、改什麼（PM 用） |
-| [Dashboard API Mock 契約](./SPC_Dashboard_API_Mock契約_2026-10-12.md) | 2026-10-12：Dashboard 前端預先 mock 與串接用的 API 契約 |
-| [禾伸堂 10/28 會前答覆](./holystone-1028/禾伸堂_1028_會前答覆.md) | 2026-10-28 客戶會議前的問題答覆與現場示範腳本 |
 
 ---
 **最後更新**：2026-12-09
@@ -421,7 +415,7 @@ sequenceDiagram
 
 ## 4. UI 性能與響應規範
 - **虛擬列表 (Virtual Scroll)**: 樣本列表在萬筆數據下必須採用虛擬滾動，確保 FPS > 50。
-- **即時驗證**: 規格設定時 (UCL/LSL)，輸入框應即時檢驗「USL 必須大於 LSL」。
+- **即時驗證**: 規格設定時 (USL/LSL)，輸入框應即時檢驗「USL 必須大於 LSL」。
 
 ---
 
@@ -1271,7 +1265,7 @@ graph TD
 | **QUANT_CCM_ENTITIES** | **管制項目設定表** | 每個計畫下的具體檢測項目（如：鎳厚度、拉力值）。 |
 | **QUANT_NELSON_RULES_SETTINGS** | **Nelson Rules 設定表** | 針對特定計畫啟用的異常判定規則 (Rule 1-8)。 |
 | **QUANT_CCM_CHART_SETTINGS** | **管制圖配置表** | 定義項目使用的管制圖類型（X-bar R 等）與子組大小。 |
-| **QUANT_CCM_CHART_LIMITS** | **管制界限/規格表** | 儲存計算出的 UCL/LSL 管制界限與 USL/LSL 規格界限。 |
+| **QUANT_CCM_CHART_LIMITS** | **管制界限/規格表** | 儲存計算出的 UCL/LCL 管制界限與 USL/LSL 規格界限。 |
 | **QUANT_CCM_SAMPLING_SETTINGS** | **抽樣設定表** | 每個項目的抽樣數、精度、頻率與方法。 |
 | **QUANT_CCM_ALERT_SETTINGS** | **指標警報閾值表** | 每個項目的 Ca/Cp/Cpk 等指標警報觸發閾值。 |
 | **QUANT_CCM_ENTITY_SAMPLES** | **樣本量測數據表** | 實際收集到的數據點，與項目關聯。 |
@@ -1427,7 +1421,7 @@ Quantitative CCM（管制計畫）
 - 一般使用者**只能存取自己部門**的資料；跨部門資料不會出現在清單，存取會被拒。
 - **精確比對**：部門比對為精確相等。既有 `department_id` 為 NULL 的歷史資料，對「已設定部門」的使用者**不可見**；無部門的使用者則只看得到 NULL 記錄。遷移上線前若要保留歷史資料可見，需先回填 `department_id`。
 - 具跨部門讀取權限者（系統最高層級）方可讀取所有部門資料。
-- **例外**：能力分析／樣本子集分析端點（§3.7 的 capability、capability/count、recommended-limits）**僅做租戶隔離、刻意不套部門可見性**，跨部門的 `entity_id` 亦可查詢成功。
+- 能力分析端點（§3.7 的 capability、capability/count、recommended-limits）跟樣本清單一樣套用部門可見範圍，看不到的 `entity_id` 回 `404`。
 - 因此「查不到某筆資料」或「回傳清單較少」可能是部門隔離所致，並非資料不存在。
 
 ---
@@ -1655,7 +1649,7 @@ Quantitative CCM（管制計畫）
 >
 > **日期篩選**：`start_date`／`end_date`（含當日）在計畫有時間層別時比對 `inspected_at`（檢驗時間），沒有時比對 `created_at`（寫入時間）。
 >
-> ⚠️ 待確認：`created_at` 是資料庫寫入時的系統時間，監控程式把它當 UTC 讀。若資料庫時區確實是 UTC，沒有時間層別的計畫用 `start_date`／`end_date` 篩選或在匯出上看到的日期，會跟台灣時間差 8 小時（凌晨 0–8 點寫入的資料會落在前一天）。尚未在正式環境確認資料庫時區。
+> **沒有時間層別的計畫以 UTC 計**：`created_at` 是資料寫入資料庫的時間，以 UTC 計，比台灣時間慢 8 小時。這類計畫用 `start_date`／`end_date` 篩選、或看匯出的日期列時，台灣時間 00:00–08:00 寫入的資料會算在前一天。要以台灣時間（或工廠當地時間）為準，請設定時間層別（例如 `檢驗時間`），日期篩選和匯出就改用檢驗時間。
 >
 > **補進舊時間的樣本**：新寫入的樣本檢驗時間比既有樣本早，或 `PUT` 改了某筆的檢驗時間，系統會重算它後面受影響樣本的警報（Nelson 與警戒界限）。這次重算不發聊天室通知。
 
@@ -1707,7 +1701,7 @@ Quantitative CCM（管制計畫）
 
 依「篩選後的樣本集」計算製程能力指標。
 
-> **隔離注意**：能力分析端點僅租戶層級隔離、**不受部門隔離**（見 §2.0.2 例外），跨部門 `entity_id` 亦可查詢成功。
+> **隔離**：能力分析端點跟樣本清單一樣套用部門可見範圍（見 §2.0.2），看不到的 `entity_id` 回 `404`。
 
 | # | Method | Path | 說明 |
 | :--- | :--- | :--- | :--- |
@@ -1962,7 +1956,7 @@ Quantitative CCM（管制計畫）
 > v2 相對 v1 加入資料去重（重複量測列合併），適合避免重複資料造成的統計失真。
 >
 > **v2 匯出內容**：
-> - 樣本依 `(inspected_at, idx)` 排序。日期列印的是檢驗時間（計畫有時間層別時），沒有時間層別時印寫入時間 `created_at`。
+> - 樣本依 `(inspected_at, idx)` 排序。日期列印的是檢驗時間（計畫有時間層別時），沒有時間層別時印寫入時間 `created_at`（UTC，見 §3.6 日期篩選）。
 > - X̄-R、X̄-S 圖有「審核者」列，內容取每筆樣本層別裡 key 為 `審核者` 的值（跟 X̄-MR 的「機台」列同樣做法）；X̄-MR 沒有審核者列。
 > - X̄-S 圖印 X̄-S 的常數表 `n`／`c4`／`B3`／`B4`／`A3`（列出到該計畫 n 為止的 9 個子組大小，例如 n=20 印 12–20）；X̄-R、X̄-MR 維持原本的常數。
 > - 「總組數」印該頁實際的組數，不再固定 25。
@@ -2114,7 +2108,7 @@ Quantitative CCM（管制計畫）
 | `401` | 認證失效 | 重新取得 Bearer Token |
 | `403` | 權限不足 | 確認 SPC 角色與部門權限（見第二部分） |
 | `404` | 資源不存在 | 確認 ID、TTL 與部門可見性 |
-| `409` | 衝突（如重複資料） | 檢查資料唯一性 |
+| `409` | 衝突：資料被引用不能刪（例如站別被匯入設定綁定、群組裡還有實體、單位被檢測標準使用）、名稱或圖型重複等唯一鍵衝突、批量刪除時 `expected_count` 和後端算出的筆數不同（`count_mismatch`） | 看 `detail` 說明，解除引用或改用其他名稱後重試。匯入樣本不會因為重複而回 `409`，重送會產生重複樣本（見 [10 Q2](#doc-10)） |
 | `422` | 參數格式錯誤 | 檢查必填欄位與型別 |
 | `500` | 系統內部異常 | 記錄錯誤並回報 |
 
@@ -2522,10 +2516,10 @@ compare 的 `row_errors[]`，以及 `POST /all-in-one` 回 `400` 時 `detail.row
 ### Q3: 系統中的「唯一鍵 (Unique Key)」是如何定義的？
 **系統現狀**：
 - **計畫識別**：All-in-One 匯入以 `tenant_id` + `CCM Name`（層別組合名稱）+ `station` + 匯入者的部門，判斷寫進既有計畫或新建。資料庫本身沒有計畫名稱的唯一限制，手動 `POST /` 可建出同名計畫。
-    - **tenant_id 說明**：此為系統自動識別的「租戶 ID」，代表數據的歸屬空間。系統會從 API 請求攜帶的 Bearer Token 中自動解析出所屬的公司或部門資訊並映射為 `tenant_id`。這確保了不同客戶或不同部門之間的數據是 **完全隔離** 的。
+    - **tenant_id 說明**：系統從 Bearer Token 解析出使用者所屬的**公司**，對應成 `tenant_id`，不同公司的資料互不相通。`tenant_id` 只到公司層級；同一公司內各部門看得到哪些資料，另外依建立者的部門判斷，而且有例外（匯入設定不分部門、職級較高者可跨部門讀取、沒有部門的舊資料另有規則），詳見 [08 §2.0.2 部門級資料隔離](#doc-08)。
 - **項目識別**：在同一計畫下，以 `characteristic_name` 作為唯一標識。
 - **樣本識別**：在同一項目下，以自動遞增的 `idx` (樣本索引) 區分。
-- **協商配合**：若貴司現有的 `管制項目 + 料號 + 批號` 識別邏輯與此不符，**請客戶提供貴司資料的唯一性定義方式**。我們可以配合評估是否引入自定義的 `external_ref_id` 或調整命名拼接規則。
+- **自訂識別欄位**：`external_ref_id` 這類自訂識別欄位目前不支援，請勿自行加入（多帶未定義的欄位會回 `422`，見 [09 §1.1](#doc-09)）。若貴司現有的 `管制項目 + 料號 + 批號` 識別邏輯與此不符，請先和數辰討論。
 
 ---
 
@@ -2550,7 +2544,8 @@ compare 的 `row_errors[]`，以及 `POST /all-in-one` 回 `400` 時 `detail.row
 ### Q6: API 是否有頻率限制 (Rate Limit)？
 **系統現狀**：
 - **單次請求**：上限 **100,000 列** items，整個請求是一個 transaction。
-- **頻率限制**：後端目前**未實作** Rate Limit，正常情況不會回傳 `429`。仍建議大量匯入時控制併發、批次間留間隔（如 1 秒以上），以降低後端負載。
+- **頻率限制**：SPC 匯入等 API 本身沒有限速。登入和換 Token 的認證端點有次數限制，例如用 `refresh_token` 換新 Token，同一來源 IP 每 5 分鐘最多 60 次（見 [11 Token 效期與更新](#doc-11)）。請求經過閘道時仍可能收到 `429`，遇到時請等一段時間再重試（有 `Retry-After` header 時照它等），並逐次拉長間隔。
+- 大量匯入時仍建議控制併發、批次間留間隔（如 1 秒以上），以降低後端負載。
 
 ---
 
@@ -2559,7 +2554,7 @@ compare 的 `row_errors[]`，以及 `POST /all-in-one` 回 `400` 時 `detail.row
 ### Q7: 如何將回傳的 ID 與原始提交的資料進行一一對應？
 **系統現狀**：目前採 **「扁平化統計 (Flat Statistics)」**。
 - 任務結果僅回傳該批次成功產出的 ID 列表，不保證與原始 `items` 陣列的索引對應。
-- **協商配合**：若貴司對 ID 的精確追蹤有強烈需求，**請客戶提供貴司希望的對應方式**（如：在傳入時帶入 `item_uid`）。我們可以配合評估在 Response 中加入原始索引的對應邏輯。
+- **自訂對應欄位**：`item_uid` 這類對應欄位目前不支援，請勿自行加入（多帶未定義的欄位會回 `422`，見 [09 §1.1](#doc-09)）。若有逐筆對應的需求，請先和數辰討論。
 
 ### Q8: 任務狀態 (Task Status) 的有效期多久？
 **系統現狀**：固定為 **3,600 秒 (1 小時)**。
@@ -2656,7 +2651,7 @@ curl -X POST 'https://<your-api-host>/public/auth/refresh' \
 | 一次性 | 每次換完，送出的 `refresh_token` 立即失效，**一定要改存回應裡新的 `refresh_token`**。 |
 | 重複使用 | 拿已經用過的 `refresh_token` 再換，回 `418`，而且同一次登入衍生的所有 `refresh_token` 都會被作廢，只能重新登入。 |
 | 效期 | 每個 `refresh_token` 預設 14 天；從登入那次算起最多 90 天，之後必須重新登入。過期回 `401`。 |
-| 頻率 | 同一來源 IP 每 5 分鐘最多換 60 次。 |
+| 頻率 | 同一來源 IP 每 5 分鐘最多換 60 次，超過回 `429`，照 `Retry-After` header 的秒數等待後再換。 |
 
 > 舊的 `POST /private/auth/refresh`（帶著仍有效的 `access_token` 換新的）已標記 deprecated，請改用 `POST /public/auth/refresh`。
 
@@ -2682,7 +2677,7 @@ All-in-One 匯入為**異步處理**：提交後取得 `task_id`，再輪詢任�
 
 **時間欄位**：計畫有時間層別（例如層別 `檢驗時間`）時，每一列都要有合法的時間，格式見 [08 §3.10 時間格式](#import-time-format)。時間照字面存，**不做時區換算**，不要先轉成 UTC。
 
-> 每分鐘請求次數（rate limit）目前未公告，尚待壓測確認；大量匯入時建議控制併發並在批次間留間隔。
+> **頻率限制**：SPC 匯入等 API 本身沒有限速；登入和換 Token 的認證端點有次數限制（換 Token 見上方「Token 效期與更新」）。請求經過閘道時仍可能收到 `429`，遇到時請等一段時間再重試（有 `Retry-After` header 時照它等），並逐次拉長間隔。大量匯入時建議控制併發並在批次間留間隔。
 
 以下範例會在 Token 過期（`401`）時自動重新登入，適合長時間的批次匯入。
 
@@ -2951,20 +2946,18 @@ GET .../{ccm_id}/entities/{entity_id}/samples/capability/recommended-limits
 | 2026-04-14 | 09 JSON 格式規範 | 初始版本，按 08 順序擴充 |
 | 2026-07-02 | 08、11、12、00 | 新增 [11 對接快速指南](#doc-11)（取得 Token → 提交 → 輪詢，含 JS/Python 可執行範例）；[08](#doc-08) §2.9 補「管制圖自動判定」表；修正取得 Token 端點為 `/public/auth/signin`、補 Token 效期（約 15 分鐘）與更新機制；本文件由「JSON 範本差異說明」擴充為文件集 Changelog，並集中 08／09 之修訂歷史；目錄補列 11／12 並將版次異動置底；移除過時的匯入範本拷貝，改指站台即時範本 |
 | 2026-07-02 | 08、09、11 | **全量同步後端 quant_ccm（61 端點）**：08/09 重寫為完整 API reference。新增 Capability 能力分析、Import Presets、Permissions、all-in-one/compare、Export v2、count/category-values/swap-order 等；新增「存取控制與權限模型」章節（角色 + 部門隔離）。**行為校正**：all-in-one `AllInOnePayload` 新增必填 `station`、選填 `ucl/cl/lcl`，`BulkAllInOnePayload` 新增 `preset_id`；**Nelson Rules 由字串格式改為結構化物件**；Chart Limit 回傳加能力指標、Sample 回傳加 `std_dev/mr_value/total_value`。11 範例同步補 `station` |
+| 2026-07-03 | 08、09、10、11、12、00 | **對照後端+前端最新實作校正**：更正部門隔離描述（匯入預設為**租戶層級非部門隔離**；能力分析端點**刻意繞過**部門隔離；部門**精確比對** → NULL 舊資料對已設部門者不可見，遷移前需回填 `department_id`）；補 viewer 讀 import-presets 為 `403`、`naming_keys` 必填至少 1、`timestamp_key` UTC 排序與失敗行為、All-in-One 自動抽出料號/批號。**釐清長度限制**：scalar 字串欄位（`name`/`part_number`/`batch_number`/`spec`/`station`/`characteristic_name`/`measurement_unit`）DB 層均為 `VARCHAR(128)`；`station` 於 API 層驗證，All-in-One 其餘欄位不前置驗證、超過於寫入時失敗（500/截斷）；層別 `key`/`value`（JSON）無上限；`operator_name` 限 64。11 新增「讀回資料」小節（capability/samples/alerts/recommended-limits，及 `category_filters` JSON-in-query、`merge_duplicates` 省略、短頁分頁等陷阱）並補 Swagger `/docs`。SPC API 本身沒有限速，移除針對 SPC API 的 `429` 處理建議（v1.4 補充：認證端點有次數限制、經過閘道仍可能收到 `429`，見 10 Q6）；修正精度說明（去尾端 0 取最大有效位，`"1.250"` 視為 2 位）。舊版散稿（CCM/JSON_SCHEMA/SAMPLES/FRONTEND_INTEGRATION_GUIDE/DOCUMENTATION_PLAN）移入 `legacy/` |
 | 2026-07-06 | 01、02、03、04、08、11、00 | **術語統一（v1.3）**：因應前端 UI 改版，將「計量值檔案」實體一律更名為「**計量值計畫**」（沿用前端與現有文件「計畫」用字，非「計劃」）。涵蓋 檔案設定→計畫設定、檔案基本設定→計畫基本設定、檔案編輯（頁/狀態）→計畫編輯、檔案類型→計畫類型、計數值/合併檔案→計數值/合併計畫、SPC 檔案→SPC 計畫、計畫與樣本清單等。**保留原詞**：`檔案群組 (File Groups)` 虛擬資料夾、blobs 檔案儲存表、Excel 檔案串流等泛稱「檔案」，以及路由與程式碼識別碼（`/spc/files/measurement-value`、`fileGroup`）不變 |
-| 2026-07-03 | 08、09、10、11、12、00 | **對照後端+前端最新實作校正**：更正部門隔離描述（匯入預設為**租戶層級非部門隔離**；能力分析端點**刻意繞過**部門隔離；部門**精確比對** → NULL 舊資料對已設部門者不可見，遷移前需回填 `department_id`）；補 viewer 讀 import-presets 為 `403`、`naming_keys` 必填至少 1、`timestamp_key` UTC 排序與失敗行為、All-in-One 自動抽出料號/批號。**釐清長度限制**：scalar 字串欄位（`name`/`part_number`/`batch_number`/`spec`/`station`/`characteristic_name`/`measurement_unit`）DB 層均為 `VARCHAR(128)`；`station` 於 API 層驗證，All-in-One 其餘欄位不前置驗證、超過於寫入時失敗（500/截斷）；層別 `key`/`value`（JSON）無上限；`operator_name` 限 64。11 新增「讀回資料」小節（capability/samples/alerts/recommended-limits，及 `category_filters` JSON-in-query、`merge_duplicates` 省略、短頁分頁等陷阱）並補 Swagger `/docs`。移除後端不存在的 `429` 處理建議；修正精度說明（去尾端 0 取最大有效位，`"1.250"` 視為 2 位）。舊版散稿（CCM/JSON_SCHEMA/SAMPLES/FRONTEND_INTEGRATION_GUIDE/DOCUMENTATION_PLAN）移入 `legacy/` |
-| 2026-12-09 | 00、02、05、06、07、08、09、10、11、12 | **v1.4：對齊 spc-backend `main`（2026-10-27，1.0.5）**。**衝突修正**：Token 更新改用 `POST /public/auth/refresh`（帶 signin 回傳的 `refresh_token`，一次性輪替；舊 `/private/auth/refresh` 已 deprecated）；All-in-One 的 `part_number`／`batch_number` 改為**必填**（逐列檢查擋空白；可由層別 `料號`／`批號` 自動抽出，請求有帶以請求為準）；All-in-One 改為**整批全有或全無**，上限 10,000 → **100,000 列**，逐列錯誤在提交時回 `400 IMPORT_ROW_ERRORS`；修正資料改為「重新匯入只追加不覆蓋：少數幾筆用 `PUT`／`DELETE` 樣本，整個計畫錯才刪計畫重匯」；匯入時間改為年在前的 strict 格式、**不做時區換算**（v1.3 寫「視為 UTC」是錯的）、截到秒，並與監控 API 的 UTC 輸出分開寫；`station` 改為「沒有匯入設定時必填，空白用匯入設定的站別，不同則報錯」（v1.3 寫「恆必填、preset 覆寫」）。**補上 7/27 後的新行為**：時間層別 `timestamp_key` 與樣本 `inspected_at`、樣本順序 `(inspected_at, idx)`、有樣本後鎖住時間層別／圖型／n、單位選填（省略／`null`／空白）、`settings[]` 逐管制項目界限、`nelson_rules`、`date_filter_key`、匯入自動建立辭庫名稱、compare 逐列 `row_errors`／`rows`／`new_dictionary_items`、警示設定全選填與 Cpk 目標 `null` 視為未設定、只有 `x_bar` 算能力指標、v2 匯出審核者列與 X̄-S 常數、辭庫批量刪除與關鍵字搜尋（08 §3.14）、計畫清單篩選與排序。**v1.3 前後矛盾統一**：精度範例（10 寫 `"1.250"` 是 3 位、08 寫 2 位 → 統一為 2 位，並註明以管制項目為單位）；計畫唯一性（10 寫「租戶 + 名稱」、06 寫「名稱 + 站別 + 租戶 + 部門」→ 統一為後者，並註明資料庫沒有唯一鍵）；10 Q10「計畫級別事務」改為全有或全無 |
+| 2026-12-09 | 00、02、05、06、07、08、09、10、11、12 | **v1.4：對齊後端 1.0.5（2026-10-27）**。**衝突修正**：Token 更新改用 `POST /public/auth/refresh`（帶 signin 回傳的 `refresh_token`，一次性輪替；舊 `/private/auth/refresh` 已 deprecated）；All-in-One 的 `part_number`／`batch_number` 改為**必填**（逐列檢查擋空白；可由層別 `料號`／`批號` 自動抽出，請求有帶以請求為準）；All-in-One 改為**整批全有或全無**，上限 10,000 → **100,000 列**，逐列錯誤在提交時回 `400 IMPORT_ROW_ERRORS`；修正資料改為「重新匯入只追加不覆蓋：少數幾筆用 `PUT`／`DELETE` 樣本，整個計畫錯才刪計畫重匯」；匯入時間改為年在前的 strict 格式、**不做時區換算**（v1.3 寫「視為 UTC」是錯的）、截到秒，並與監控 API 的 UTC 輸出分開寫；`station` 改為「沒有匯入設定時必填，空白用匯入設定的站別，不同則報錯」（v1.3 寫「恆必填、preset 覆寫」）。**補上 7/27 後的新行為**：時間層別 `timestamp_key` 與樣本 `inspected_at`、樣本順序 `(inspected_at, idx)`、有樣本後鎖住時間層別／圖型／n、單位選填（省略／`null`／空白）、`settings[]` 逐管制項目界限、`nelson_rules`、`date_filter_key`、匯入自動建立辭庫名稱、compare 逐列 `row_errors`／`rows`／`new_dictionary_items`、警示設定全選填與 Cpk 目標 `null` 視為未設定、只有 `x_bar` 算能力指標、v2 匯出審核者列與 X̄-S 常數、辭庫批量刪除與關鍵字搜尋（08 §3.14）、計畫清單篩選與排序。**v1.3 前後矛盾統一**：精度範例（10 寫 `"1.250"` 是 3 位、08 寫 2 位 → 統一為 2 位，並註明以管制項目為單位）；計畫唯一性（10 寫「租戶 + 名稱」、06 寫「名稱 + 站別 + 租戶 + 部門」→ 統一為後者，並註明資料庫沒有唯一鍵）；10 Q10「計畫級別事務」改為全有或全無。**根據內部審閱修正前後矛盾**：頻率限制統一為「SPC 匯入等 API 本身沒有限速；認證端點有次數限制；經過閘道仍可能收到 `429`，請退避重試」；`409` 改列實際用途（資料被引用不能刪、名稱等唯一鍵衝突、批量刪除筆數不符），並寫明匯入樣本不會因重複回 `409`；10 Q3 改為 `tenant_id` 是公司層級、部門可見範圍另依 08 §2.0.2；能力分析端點改為套用部門可見範圍（先前寫「不套部門隔離」與後端 1.0.5 不符）；`external_ref_id`／`item_uid` 改為目前不支援、請勿自行加入；沒有時間層別的計畫，日期篩選與匯出以 UTC 計；修正 UCL/LCL、USL/LSL 錯字；目錄拿掉內部參考文件 |
 
-### v1.4 即將上線（未合併）
+### 預計調整的行為
 
-下列 spc-backend PR 在 2026-12-09 還沒合進 `main`，**正文沒有寫進去**，合併後再更新文件：
+下列兩項預計在之後的後端版本調整。本文件正文仍寫後端 1.0.5 的行為，上線後再更新。
 
-| PR | 內容 | 狀態 |
-| :--- | :--- | :--- |
-| #103 | v2 匯出所有圖都補滿 25 點 | Open |
-| #104 | 統計預設排除特殊工單（批號不是全數字）：Cp/Cpk、auto R 界限、Nelson 回看窗只算正常工單，特殊工單不觸發警示；列表、樣本、能力分析新增 `lot_type` 篩選 | Open |
-| #107 | 權限改為平台職級優先：職級 ≥ 3 一律 `system_admin` 且可跨部門寫入；`/permissions/me` 新增 `is_role_locked`；新增管制項目的部門改跟計畫 | Open |
-| #108 | 新增 `GET /filter-options`：列出看得到的所有計畫的站別與管制項目，給計畫列表的下拉選單用 | Draft |
+| 項目 | 預計的行為 |
+| :--- | :--- |
+| 統計預設排除特殊工單 | 批號不全是數字的工單視為特殊工單。Cp/Cpk、自動 R 界限、Nelson 判定預設只算正常工單，特殊工單不觸發警示 |
+| 權限改成平台職級優先 | 先看平台職級再看 SPC 角色：職級 ≥ 3 一律是 `system_admin`，可以跨部門寫入 |
 
 ---
 
