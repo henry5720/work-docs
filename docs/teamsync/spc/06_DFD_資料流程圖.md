@@ -42,7 +42,7 @@ graph TD
 
 ### 2.2 背景處理 (Background Task)
 - **Data Validator**: 負責根據 JSON Schema 檢核資料格式。
-- **資料庫檢核 (Upsert 邏輯)**: 系統以 **`name`（由 naming 層別鍵組成）+ `station` + `tenant_id` + `department_id`** 作為匹配鍵，自動判斷計畫 (CCM) 是否已存在，若無則建立；`station` 為**必填**，`part_number`／`batch_number` 為**選填**。項目 (Entity) 則依 `characteristic_name` 匹配/建立，確保資料錄入之完整性。
+- **資料庫檢核 (Upsert 邏輯)**: 系統以 **`name`（由 naming 層別鍵組成）+ `station` + `tenant_id` + `department_id`** 作為匹配鍵，自動判斷計畫 (CCM) 是否已存在，若無則建立；沒有匯入設定時 `station` 為**必填**；`part_number`／`batch_number` 為**必填**（可由層別 `料號`／`批號` 自動抽出）。整批在同一個 transaction 寫入，任何一列出錯整批回滾。項目 (Entity) 則依 `characteristic_name` 匹配/建立，確保資料錄入之完整性。
 
 ### 2.3 計算與判定 (Logic Layer)
 - **統計常數計算**: 系統自動根據樣本數選擇對應的常數（d2, c4 等）進行 $\sigma$ (Sigma) 計算。
